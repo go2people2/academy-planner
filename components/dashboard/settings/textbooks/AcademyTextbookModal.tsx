@@ -8,6 +8,7 @@ import {
   BookcodeSuffix,
   buildBookcode,
   sanitizeCodePart,
+  resolveStandardGrade,
 } from '@/lib/textbookCode';
 import { MasterUnitEditor, MasterUnitDraft } from '@/app/master/components/MasterUnitEditor';
 import { getTextbookAuthHeaders } from '@/lib/textbookAuthClient';
@@ -71,7 +72,9 @@ export default function AcademyTextbookModal({
         body: JSON.stringify({
           bookcode,
           title: title.trim(),
-          grade: gradeSelect === CUSTOM_GRADE ? customGrade : gradeSelect,
+          grade: gradeSelect === CUSTOM_GRADE
+            ? resolveStandardGrade(customGrade)
+            : resolveStandardGrade(gradeSelect),
           category: category.trim(),
           publisher: publisher.trim() || '자체제작',
           e_period: ePeriod.trim(),

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { authenticateTextbookRequest } from '@/lib/textbookAuth';
 import { getVisibleTextbookMasterList } from '@/lib/textbookService';
-import { validateNewBookcode } from '@/lib/textbookCode';
+import { validateNewBookcode, resolveStandardGrade } from '@/lib/textbookCode';
 import { normalizeUnits, syncBookUnits } from '@/lib/masterTextbookUnits';
 
 const supabaseAdmin = createClient(
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     const payload = {
       bookcode: cleanBookcode,
       title: String(title).trim(),
-      grade: grade ? String(grade).trim() : null,
+      grade: grade ? resolveStandardGrade(String(grade)) : null,
       category: category ? String(category).trim() : '정규',
       publisher: publisher ? String(publisher).trim() : (academy.academy_name || '자체제작'),
       e_period: e_period ? String(e_period).trim() : '20',

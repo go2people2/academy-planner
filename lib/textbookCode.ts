@@ -18,27 +18,51 @@ export const BOOKCODE_SUFFIXES = [
 export type BookcodeSuffix = typeof BOOKCODE_SUFFIXES[number]['value'];
 
 /** 학년·학기 코드 목록 (기존 등록 코드 기준) */
-export const GRADE_CODE_OPTIONS: { code: string; label: string }[] = [
-  { code: 'e51', label: '초5-1' },
-  { code: 'e52', label: '초5-2' },
-  { code: 'e61', label: '초6-1' },
-  { code: 'e62', label: '초6-2' },
-  { code: 'm11', label: '중1-1' },
-  { code: 'm12', label: '중1-2' },
-  { code: 'm21', label: '중2-1' },
-  { code: 'm22', label: '중2-2' },
-  { code: 'm31', label: '중3-1' },
-  { code: 'm32', label: '중3-2' },
-  { code: 'gt1', label: '공통수학1 (gt1)' },
-  { code: 'gt2', label: '공통수학2 (gt2)' },
-  { code: 'gs1', label: '공통수학1 (gs1)' },
-  { code: 'gs2', label: '공통수학2 (gs2)' },
-  { code: 'ds', label: '대수' },
-  { code: 'wt', label: '확통' },
-  { code: 'kh', label: '기하' },
-  { code: 'mj1', label: '미적분1' },
-  { code: 'mj2', label: '미적분2' },
+export interface GradeCodeOption {
+  code: string;
+  label: string;
+  grade: string;
+}
+
+export const GRADE_CODE_OPTIONS: GradeCodeOption[] = [
+  { code: 'e51', label: '초5-1', grade: '초5' },
+  { code: 'e52', label: '초5-2', grade: '초5' },
+  { code: 'e61', label: '초6-1', grade: '초6' },
+  { code: 'e62', label: '초6-2', grade: '초6' },
+  { code: 'm11', label: '중1-1', grade: '중1' },
+  { code: 'm12', label: '중1-2', grade: '중1' },
+  { code: 'm21', label: '중2-1', grade: '중2' },
+  { code: 'm22', label: '중2-2', grade: '중2' },
+  { code: 'm31', label: '중3-1', grade: '중3' },
+  { code: 'm32', label: '중3-2', grade: '중3' },
+  { code: 'gt1', label: '공통수학1 (gt1)', grade: '고1' },
+  { code: 'gt2', label: '공통수학2 (gt2)', grade: '고1' },
+  { code: 'gs1', label: '공통수학1 (gs1)', grade: '고1' },
+  { code: 'gs2', label: '공통수학2 (gs2)', grade: '고1' },
+  { code: 'ds', label: '대수', grade: '고2' },
+  { code: 'wt', label: '확통', grade: '고-선택' },
+  { code: 'kh', label: '기하', grade: '고-선택' },
+  { code: 'mj1', label: '미적분1', grade: '고2' },
+  { code: 'mj2', label: '미적분2', grade: '고3' },
 ];
+
+/**
+ * 학년·학기 코드(예: m12, gs1) 또는 입력값으로부터 표준 한글 학년명(예: 중1, 고1) 반환
+ * 이미 한글 학년명이거나 목록 외 임의 입력이면 그대로 반환
+ */
+export function resolveStandardGrade(input: string | null | undefined): string {
+  if (!input) return '';
+  const trimmed = input.trim();
+  const matched = GRADE_CODE_OPTIONS.find((opt) => opt.code.toLowerCase() === trimmed.toLowerCase());
+  if (matched) return matched.grade;
+
+  const lower = trimmed.toLowerCase();
+  if (/^e[1-6]/.test(lower)) return `초${lower[1]}`;
+  if (/^m[1-3]/.test(lower)) return `중${lower[1]}`;
+  if (/^(gt|gs)[1-2]/.test(lower)) return '고1';
+
+  return trimmed;
+}
 
 // 접두어는 slug 특성상 하이픈 포함 가능(예: wc-math), 구분자 '--' 와는 구별됨
 const BOOKCODE_REGEX = /^([a-z0-9]+(?:-[a-z0-9]+)*)--(\d{4})-([a-z0-9]+)-([a-z0-9]+)-(main|wb)$/;

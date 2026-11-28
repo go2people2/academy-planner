@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { normalizeUnits, syncBookUnits, fetchAllUnitBookcodes, fetchBookUnits } from '@/lib/masterTextbookUnits';
-import { COMMON_PREFIX, validateNewBookcode } from '@/lib/textbookCode';
+import { COMMON_PREFIX, validateNewBookcode, resolveStandardGrade } from '@/lib/textbookCode';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -169,7 +169,7 @@ export async function POST(req: NextRequest) {
     const payload = {
       bookcode: String(bookcode).trim(),
       title: String(title).trim(),
-      grade: grade ? String(grade).trim() : null,
+      grade: grade ? resolveStandardGrade(String(grade)) : null,
       category: category ? String(category).trim() : '정규',
       publisher: publisher ? String(publisher).trim() : '시중출판사',
       e_period: e_period ? String(e_period).trim() : '20',
@@ -241,7 +241,7 @@ export async function PATCH(req: NextRequest) {
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
     if (status !== undefined) updates.status = status;
     if (title !== undefined) updates.title = String(title).trim();
-    if (grade !== undefined) updates.grade = grade ? String(grade).trim() : null;
+    if (grade !== undefined) updates.grade = grade ? resolveStandardGrade(String(grade)) : null;
     if (category !== undefined) updates.category = category ? String(category).trim() : '정규';
     if (publisher !== undefined) updates.publisher = publisher ? String(publisher).trim() : null;
     if (e_period !== undefined) updates.e_period = e_period ? String(e_period).trim() : null;
