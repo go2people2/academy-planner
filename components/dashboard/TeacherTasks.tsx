@@ -16,6 +16,7 @@ import SurveyManagement from './SurveyManagement';
 import { useModalEsc } from '@/hooks/useModalEsc';
 
 import { useTeacherTasks } from './hooks/useTeacherTasks';
+import { groupMakeupSessions } from './utils/makeupGroupUtils';
 
 export interface TeacherTasksProps {
   academyInfo: any;
@@ -258,28 +259,6 @@ export default function TeacherTasks({
     return list;
   }, [students, makeupSearch, makeupGradeFilter, makeupDayFilter, showOnlyMyStudentsInMakeup, courseFilterMode, currentUser]);
 
-  const getMakeupTimeKey = useCallback((makeup: any) => {
-    // 1. 시간이동 정보(moved_to_hour) 최우선 적용
-    if (makeup.moved_to_hour !== undefined && makeup.moved_to_hour !== null) {
-      const h = typeof makeup.moved_to_hour === 'number' ? makeup.moved_to_hour : parseInt(makeup.moved_to_hour, 10);
-      if (!isNaN(h)) {
-        return `${String(h).padStart(2, '0')}:00`;
-      }
-    }
-    // 2. 예약 상태(attendance_status)에서 보강 시간 영역 파싱
-    const status = makeup.attendance_status || '';
-    if (status.startsWith('보강:')) {
-      return status.replace('보강:', '');
-    }
-    if (status.includes(':')) {
-      const match = status.match(/(\d{1,2}):/);
-      if (match) {
-        return `${match[1].padStart(2, '0')}:00`;
-      }
-    }
-    return '시간 미지정';
-  }, []);
-
   const filteredMakeups = useMemo(() => {
     const todayStr = getTodayStr();
     const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'master';
@@ -320,32 +299,8 @@ export default function TeacherTasks({
   }, [makeups, makeupCardPeriod, makeupCardStartDate, makeupCardEndDate, makeupCardSearch, students, currentUser]);
 
   const groupedMakeups = useMemo(() => {
-    const groups: Record<string, {
-      date: string;
-      time: string;
-      items: any[];
-    }> = {};
-
-    filteredMakeups.forEach(makeup => {
-      const timeKey = getMakeupTimeKey(makeup);
-      const groupKey = `${makeup.session_date}|${timeKey}`;
-
-      if (!groups[groupKey]) {
-        groups[groupKey] = {
-          date: makeup.session_date,
-          time: timeKey,
-          items: []
-        };
-      }
-      groups[groupKey].items.push(makeup);
-    });
-
-    return Object.values(groups).sort((a, b) => {
-      const dateCompare = b.date.localeCompare(a.date); // 최신 날짜 우선 (내림차순)
-      if (dateCompare !== 0) return dateCompare;
-      return a.time.localeCompare(b.time);
-    });
-  }, [filteredMakeups, getMakeupTimeKey]);
+    return groupMakeupSessions(filteredMakeups);
+  }, [filteredMakeups]);
 
   const isAllFilteredSelected = useMemo(() => {
     return filteredStudents.length > 0 && filteredStudents.every(s => selectedStudentIds.includes(s.id));
@@ -696,7 +651,7 @@ export default function TeacherTasks({
 
                     return (
                       <motion.div
-                        key={`${group.date}-${group.time}`}
+                        key={group.groupKey}
                         layout
                         className={`group relative flex flex-col justify-between border rounded-2xl p-4 transition-all ${
                           isLight ? 'bg-white border-[#e3e2e0] shadow-sm hover:border-blue-400' : 'bg-[#0a0a0a] border-white/10 hover:border-white/20'

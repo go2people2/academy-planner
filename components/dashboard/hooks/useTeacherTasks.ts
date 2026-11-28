@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { getTodayStr } from '@/lib/utils';
 import { Student, Teacher, AbsenceLinkContext } from '@/types/dashboard';
+import { findMakeupSlotConflicts, parseMakeupNotes } from '../utils/makeupGroupUtils';
 
 export interface TeacherTaskItem {
   id: string;
@@ -29,21 +30,23 @@ export const buildMakeupPayload = (params: {
   courseName?: string;
   absenceSessionId?: string | null;
   absenceDate?: string | null;
+  makeupGroupId?: string | null;
 }) => {
   const {
     studentId, studentName, academyId, makeupDate, makeupTime,
     makeupEndTime, makeupType, makeupReason, courseName = '정규',
-    absenceSessionId = null, absenceDate = null
+    absenceSessionId = null, absenceDate = null, makeupGroupId = null
   } = params;
-  const hour = makeupTime ? parseInt(makeupTime.split(':')[0]) : 19;
+  const hour = makeupTime ? parseInt(makeupTime.split(':')[0], 10) : 19;
   const noteText = makeupReason && makeupReason.trim() ? `[${makeupType}] (${makeupReason.trim()})` : `[${makeupType}]`;
+  const timeRange = `${makeupTime}~${makeupEndTime}`;
 
   return {
     student_id: studentId,
     student_name: studentName || '학생',
     academy_id: academyId,
     session_date: makeupDate,
-    attendance_status: `보강:${makeupTime}~${makeupEndTime}`,
+    attendance_status: `보강:${timeRange}`,
     attendance_reason: '보강 수업',
     moved_to_hour: hour,
     status: 'none',
@@ -51,7 +54,9 @@ export const buildMakeupPayload = (params: {
     special_notes: noteText,
     course_name: courseName,
     absence_session_id: absenceSessionId,
-    absence_date: absenceDate
+    absence_date: absenceDate,
+    makeup_group_id: makeupGroupId,
+    makeup_time_range: timeRange
   };
 };
 
@@ -329,25 +334,70 @@ export function useTeacherTasks({
 
     if (editMakeupGroup) {
       try {
-        const hour = makeupTime ? parseInt(makeupTime.split(':')[0]) : 19;
+        const hour = makeupTime ? parseInt(makeupTime.split(':')[0], 10) : 19;
+        const timeRange = `${makeupTime}~${makeupEndTime}`;
+        const existingGroupId =
+          editMakeupGroup.makeupGroupId ||
+          editMakeupGroup.items.find((i: any) => i.makeup_group_id)?.makeup_group_id ||
+          crypto.randomUUID();
 
-        const updatePromises = editMakeupGroup.items.map((item: any) => {
-          const newNotes = makeupReason && makeupReason.trim() ? `[${makeupType}] (${makeupReason.trim()})` : `[${makeupType}]`;
-
-          return supabase
-            .from('ams_session_logs')
-            .update({
-              session_date: makeupDate,
-              attendance_status: `보강:${makeupTime}~${makeupEndTime}`,
-              attendance_reason: '보강 수업',
-              moved_to_hour: hour,
-              is_pure_makeup: true,
-              special_notes: newNotes
-            })
-            .eq('id', item.id);
+        const excludeIds = editMakeupGroup.items.map((item: any) => item.id);
+        const existingCandidates = editMakeupGroup.items.map((item: any) => ({
+          studentId: item.student_id,
+          studentName: item.student_name,
+          courseName: item.course_name || '정규'
+        }));
+        const addedCandidates = selectedStudentIds.map(studentId => {
+          const student = students.find(s => s.id === studentId);
+          return {
+            studentId,
+            studentName: student?.name,
+            courseName: '정규'
+          };
         });
 
-        let insertPromise: Promise<void> = Promise.resolve();
+        const conflicts = findMakeupSlotConflicts(
+          makeups,
+          [...existingCandidates, ...addedCandidates],
+          makeupDate,
+          hour,
+          excludeIds
+        );
+
+        if (conflicts.length > 0) {
+          const names = Array.from(new Set(conflicts.map(c => c.student_name || '학생'))).join(', ');
+          alert(`충돌 오류: [${names}] 학생에게 같은 날짜(${makeupDate}) ${hour}시대에 이미 다른 보강이 등록되어 있습니다. 덮어쓰지 않고 중단했습니다.`);
+          return;
+        }
+
+        const newNotes = makeupReason && makeupReason.trim() ? `[${makeupType}] (${makeupReason.trim()})` : `[${makeupType}]`;
+
+        const updateResults = await Promise.all(
+          editMakeupGroup.items.map((item: any) => {
+            const isAlreadyChecked =
+              item.attendance_status === '출석' ||
+              item.attendance_status === '결석' ||
+              item.attendance_status === '지각';
+
+            return supabase
+              .from('ams_session_logs')
+              .update({
+                session_date: makeupDate,
+                ...(isAlreadyChecked ? {} : { attendance_status: `보강:${timeRange}` }),
+                attendance_reason: '보강 수업',
+                moved_to_hour: hour,
+                is_pure_makeup: true,
+                special_notes: newNotes,
+                makeup_group_id: existingGroupId,
+                makeup_time_range: timeRange
+              })
+              .eq('id', item.id);
+          })
+        );
+
+        const updateError = updateResults.find(r => r.error)?.error;
+        if (updateError) throw updateError;
+
         if (selectedStudentIds.length > 0) {
           const payloads = selectedStudentIds.map(studentId => {
             const student = students.find(s => s.id === studentId);
@@ -359,19 +409,17 @@ export function useTeacherTasks({
               makeupTime,
               makeupEndTime,
               makeupType,
-              courseName: '정규'
+              makeupReason,
+              courseName: '정규',
+              makeupGroupId: existingGroupId
             });
           });
 
-          insertPromise = (async () => {
-            const { error } = await supabase
-              .from('ams_session_logs')
-              .upsert(payloads, { onConflict: 'student_id,session_date,course_name,moved_to_hour' });
-            if (error) throw error;
-          })();
+          const { error: insertErr } = await supabase
+            .from('ams_session_logs')
+            .insert(payloads);
+          if (insertErr) throw insertErr;
         }
-
-        await Promise.all([...updatePromises, insertPromise]);
 
         setIsMakeupModalOpen(false);
         setEditMakeupGroup(null);
@@ -383,9 +431,13 @@ export function useTeacherTasks({
         await fetchMakeups();
         if (onRefreshStudents) await onRefreshStudents(false);
         alert('보강 정보가 일괄 수정되었습니다.');
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error updating group makeup sessions:', err);
-        alert('보강 수정에 실패했습니다.');
+        if (err?.code === '23505') {
+          alert('저장 충돌 오류: 동일 학생·날짜·시간대에 이미 다른 수업 또는 보강이 존재합니다.');
+        } else {
+          alert('보강 수정에 실패했습니다.');
+        }
       }
     } else {
       if (selectedStudentIds.length === 0) return;
@@ -438,6 +490,7 @@ export function useTeacherTasks({
           }
         }
 
+        const newMakeupGroupId = crypto.randomUUID();
         const payloads = selectedStudentIds.map(itemKey => {
           let realStudentId = itemKey;
           let courseName = '정규';
@@ -482,13 +535,32 @@ export function useTeacherTasks({
             makeupReason,
             courseName: isLinked ? absenceLinkPreset.courseName : courseName,
             absenceSessionId: isLinked ? absenceLinkPreset.absenceSessionId : null,
-            absenceDate: isLinked ? absenceLinkPreset.absenceDate : null
+            absenceDate: isLinked ? absenceLinkPreset.absenceDate : null,
+            makeupGroupId: newMakeupGroupId
           });
         });
 
+        const hour = makeupTime ? parseInt(makeupTime.split(':')[0], 10) : 19;
+        const conflicts = findMakeupSlotConflicts(
+          makeups,
+          payloads.map(p => ({
+            studentId: p.student_id,
+            studentName: p.student_name,
+            courseName: p.course_name
+          })),
+          makeupDate,
+          hour
+        );
+
+        if (conflicts.length > 0) {
+          const names = Array.from(new Set(conflicts.map(c => c.student_name || '학생'))).join(', ');
+          alert(`충돌 오류: [${names}] 학생에게 같은 날짜(${makeupDate}) ${hour}시대에 이미 다른 보강이 등록되어 있습니다. 덮어쓰지 않고 중단했습니다.`);
+          return;
+        }
+
         const { error } = await supabase
           .from('ams_session_logs')
-          .upsert(payloads, { onConflict: 'student_id,session_date,course_name,moved_to_hour' });
+          .insert(payloads);
 
         if (error) throw error;
 
@@ -515,9 +587,13 @@ export function useTeacherTasks({
         if (onRefreshStudents) {
           await onRefreshStudents(false);
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error adding makeup sessions:', err);
-        alert('보강 추가에 실패했습니다.');
+        if (err?.code === '23505') {
+          alert('저장 충돌 오류: 동일 학생·날짜·시간대에 이미 다른 수업 또는 보강이 존재합니다.');
+        } else {
+          alert('보강 추가에 실패했습니다.');
+        }
       }
     }
   };
@@ -563,26 +639,23 @@ export function useTeacherTasks({
     setEditMakeupGroup(group);
     setMakeupDate(group.date);
 
-    const timeRange = group.time;
+    const firstItem = group.items[0];
+    const timeRange = (firstItem?.makeup_time_range || group.time || '').trim();
     let startTime = '19:00';
     let endTime = '21:00';
     if (timeRange.includes('~')) {
       const parts = timeRange.split('~');
-      startTime = parts[0];
-      endTime = parts[1];
-    } else {
+      startTime = parts[0].trim();
+      endTime = parts[1].trim();
+    } else if (/^\d{1,2}:\d{2}$/.test(timeRange)) {
       startTime = timeRange;
       endTime = '';
     }
     setMakeupTime(startTime);
-    setMakeupEndTime(endTime || `${String(parseInt(startTime.split(':')[0]) + 3).padStart(2, '0')}:00`);
+    setMakeupEndTime(endTime || `${String(parseInt(startTime.split(':')[0], 10) + 2).padStart(2, '0')}:00`);
 
-    const firstItem = group.items[0];
-    const notes = firstItem?.completed_classwork_text || firstItem?.special_notes || '';
-    const typeMatch = notes.match(/^\[(.*?)\]/);
-    const type = typeMatch ? typeMatch[1] : '진도 보강';
-    const reasonMatch = notes.match(/\((.*?)\)/);
-    const reason = reasonMatch ? reasonMatch[1] : '';
+    const notes = firstItem?.special_notes || firstItem?.completed_classwork_text || '';
+    const { type, reason } = parseMakeupNotes(notes);
 
     setMakeupType(type);
     setMakeupReason(reason);

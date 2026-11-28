@@ -32,6 +32,7 @@ import { ATTENDANCE_STATUS, normalizeAttendanceStatus } from '@/lib/sessionField
 import { scheduleValueToMinutes } from '@/lib/scheduleTime';
 import { Student, SessionLog, StudentStatus, TextbookOption, AbsenceLinkContext } from '@/types/dashboard';
 import { getEnrichedStudentData, evaluateTodayStatus, buildSessionLog } from '@/lib/studentDataEnricher';
+import { extractRealStudentId } from '@/lib/rowIdentity';
 import { Loader2, AlertTriangle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -1896,12 +1897,12 @@ const saveTodaySession = useCallback(async (studentId: string, sessionData: Part
       return;
     }
     try {
+      const realStudentId = extractRealStudentId(studentId);
       if (fieldOrUpdates === 'PERMANENT_DELETE') {
-        await supabase.from('ams_session_logs').update({ student_id: null }).eq('student_id', studentId);
-        await supabase.from('ams_students').delete().eq('id', studentId); setSelectedStudentId(null);
+        await supabase.from('ams_session_logs').update({ student_id: null }).eq('student_id', realStudentId);
+        await supabase.from('ams_students').delete().eq('id', realStudentId); setSelectedStudentId(null);
       } else {
         let updateData: any = (typeof fieldOrUpdates === 'string') ? { [fieldOrUpdates]: value } : { ...fieldOrUpdates };
-        const realStudentId = studentId.includes('_special_') ? studentId.split('_special_')[0] : studentId;
 
         // 💡 [낙관적 업데이트] 로컬 상태 즉시 갱신
         setStudents(prev => prev.map(s => (s.id === studentId || s.id === realStudentId || s.originalId === realStudentId) ? { ...s, ...updateData } : s));
