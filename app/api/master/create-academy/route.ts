@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import {
+  DUPLICATE_LOGIN_ID_MESSAGE,
+  isAuthDuplicateEmailError,
+  normalizeTeacherLoginId,
+} from '@/lib/teacherIdPolicy';
+import { findTeacherByNormalizedLoginId } from '@/lib/server/teacherLoginLookup';
 
 // 💡 안전한 서버 사이드 Admin 클라이언트 생성 (Auth 유저 생성 권한 필요)
 const supabaseAdmin = createClient(
@@ -168,7 +174,28 @@ export async function POST(req: NextRequest) {
     }
 
     // 💡 분기 B: 기존 AMS 학원 개설 (기존 로직 100% 유지)
-    const cleanUsername = username.trim().toLowerCase();
+    const cleanUsername = normalizeTeacherLoginId(username);
+
+    // 2-1. ams_teachers 전역 login_id 중복 사전 검사 (Auth 생성 전 차단, LOWER(TRIM(login_id)) 기준)
+    const { data: existingTeacher, error: dupCheckErr } = await findTeacherByNormalizedLoginId(
+      supabaseAdmin,
+      cleanUsername
+    );
+
+    if (dupCheckErr) {
+      console.error('Teacher Duplicate Check Error:', dupCheckErr.code || 'unknown');
+      return NextResponse.json(
+        { success: false, error: '아이디 중복 확인 중 데이터베이스 오류가 발생했습니다.' },
+        { status: 500 }
+      );
+    }
+
+    if (existingTeacher) {
+      return NextResponse.json(
+        { success: false, error_code: 'LOGIN_ID_IN_USE', error: DUPLICATE_LOGIN_ID_MESSAGE },
+        { status: 409 }
+      );
+    }
 
     // 3. Supabase Auth 유저 생성 (이메일 기반 매핑 포맷)
     const email = `${cleanUsername}@hokma-academy.com`;
@@ -178,10 +205,16 @@ export async function POST(req: NextRequest) {
       email_confirm: true,
     });
 
-    if (createAuthError) {
-      console.error('Auth User Creation Error:', createAuthError);
+    if (createAuthError || !authData.user) {
+      if (isAuthDuplicateEmailError(createAuthError)) {
+        return NextResponse.json(
+          { success: false, error_code: 'LOGIN_ID_IN_USE', error: DUPLICATE_LOGIN_ID_MESSAGE },
+          { status: 409 }
+        );
+      }
+      console.error('Auth User Creation Error:', createAuthError?.code || 'unknown');
       return NextResponse.json(
-        { success: false, error: `인증 서버 유저 생성 실패: ${createAuthError.message}` },
+        { success: false, error: '인증 계정 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.' },
         { status: 400 }
       );
     }
@@ -242,12 +275,18 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (tError) {
-      console.error('Teacher Insert Error:', tError);
-      // 💡 롤백: 생성된 학원 정보 및 Auth 유저 삭제
+      console.error('Teacher Insert Error:', tError.code || 'unknown');
+      // 💡 롤백: 이번 요청에서 새로 만든 학원 행과 Auth 유저만 삭제
       await supabaseAdmin.from('ams_academies').delete().eq('id', academyId);
       await supabaseAdmin.auth.admin.deleteUser(userId);
+      if (tError.code === '23505') {
+        return NextResponse.json(
+          { success: false, error_code: 'LOGIN_ID_IN_USE', error: DUPLICATE_LOGIN_ID_MESSAGE },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
-        { success: false, error: `선생님 계정 연동 실패: ${tError.message}` },
+        { success: false, error: '선생님 계정 연동 중 데이터베이스 오류가 발생했습니다.' },
         { status: 400 }
       );
     }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { verifyHostRequest } from '@/lib/server/hostAuth';
+import { DUPLICATE_LOGIN_ID_MESSAGE, normalizeTeacherLoginId } from '@/lib/teacherIdPolicy';
+import { findTeacherByNormalizedLoginId } from '@/lib/server/teacherLoginLookup';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -83,7 +85,7 @@ export async function POST(req: NextRequest) {
     const rawLoginId = typeof body.login_id === 'string' ? body.login_id : '';
     const rawName = typeof body.name === 'string' ? body.name : '';
 
-    const cleanLoginId = rawLoginId.trim().toLowerCase();
+    const cleanLoginId = normalizeTeacherLoginId(rawLoginId);
     const cleanName = rawName.trim();
 
     if (!cleanLoginId || cleanLoginId.length < 3) {
@@ -100,8 +102,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. 전역 중복 사전 조회 (전체 ams_teachers 대상)
-    const existingTeacher = await findTeacherByNormalizedLoginId(cleanLoginId);
+    // 3. 전역 중복 사전 조회 (전체 ams_teachers 대상, LOWER(TRIM(login_id)) 기준)
+    const { data: existingTeacher } = await findTeacherByNormalizedLoginId(supabaseAdmin, cleanLoginId);
 
     if (existingTeacher) {
       // 3-1. 같은 학원 소속인 경우
@@ -137,7 +139,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error_code: 'LOGIN_ID_IN_USE',
-          error: '다른 학원에서 이미 사용 중인 아이디입니다.',
+          error: DUPLICATE_LOGIN_ID_MESSAGE,
         },
         { status: 409 }
       );
@@ -165,7 +167,7 @@ export async function POST(req: NextRequest) {
     if (insErr) {
       // 동시 요청으로 인한 유니크 충돌(23505) 재확인
       if (insErr.code === '23505') {
-        const rechecked = await findTeacherByNormalizedLoginId(cleanLoginId);
+        const { data: rechecked } = await findTeacherByNormalizedLoginId(supabaseAdmin, cleanLoginId);
         if (rechecked) {
           if (rechecked.academy_id === academyId) {
             return NextResponse.json({
@@ -185,7 +187,7 @@ export async function POST(req: NextRequest) {
             {
               success: false,
               error_code: 'LOGIN_ID_IN_USE',
-              error: '다른 학원에서 이미 사용 중인 아이디입니다.',
+              error: DUPLICATE_LOGIN_ID_MESSAGE,
             },
             { status: 409 }
           );
@@ -221,19 +223,4 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
-}
-
-/** 💡 정규화된 login_id로 전역 교사 레코드 단건 조회 */
-async function findTeacherByNormalizedLoginId(cleanLoginId: string): Promise<any | null> {
-  const { data, error } = await supabaseAdmin
-    .from('ams_teachers')
-    .select('id, academy_id, name, login_id, role, is_deleted')
-    .ilike('login_id', cleanLoginId)
-    .maybeSingle();
-
-  if (error) {
-    console.error('[teachers] findTeacherByNormalizedLoginId error:', error);
-    return null;
-  }
-  return data;
 }

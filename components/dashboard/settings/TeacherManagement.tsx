@@ -40,10 +40,15 @@ export default function TeacherManagement({ teachers, onAddTeacher, onDeleteTeac
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
-    await onAddTeacher(formData);
-    setIsSaving(false);
-    setIsAddModalOpen(false);
-    setFormData({ login_id: '', password: '', name: '', initials: '', nickname: '', role: 'teacher' });
+    try {
+      await onAddTeacher(formData);
+      setIsAddModalOpen(false);
+      setFormData({ login_id: '', password: '', name: '', initials: '', nickname: '', role: 'teacher' });
+    } catch {
+      // 등록 실패 시 모달과 입력값 유지
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (

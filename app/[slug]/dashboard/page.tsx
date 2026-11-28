@@ -23,6 +23,7 @@ import TimetableSettings from '@/components/dashboard/settings/TimetableSettings
 import PdfLibraryView from '@/components/dashboard/PdfLibraryView';
 import DigitalMathLibraryView from '@/components/dashboard/DigitalMathLibraryView';
 import PackageSubNav from '@/components/dashboard/PackageSubNav';
+import { DUPLICATE_LOGIN_ID_MESSAGE, normalizeTeacherLoginId } from '@/lib/teacherIdPolicy';
 import StudentSupportView from '@/components/dashboard/StudentSupportView';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import VideoPlayerModal from '@/components/common/VideoPlayerModal';
@@ -1949,21 +1950,37 @@ const saveTodaySession = useCallback(async (studentId: string, sessionData: Part
 
   const handleAddNewTeacherAccount = async (d: any) => {
     if (!academy) return;
+    const cleanLoginId = normalizeTeacherLoginId(d.login_id);
+    if (!cleanLoginId) {
+      alert('아이디를 입력해 주세요.');
+      throw new Error('INVALID_LOGIN_ID');
+    }
     try {
-      await supabase.from('ams_teachers').insert([{
+      const { error } = await supabase.from('ams_teachers').insert([{
         academy_id: academy.id,
-        login_id: d.login_id,
+        login_id: cleanLoginId,
         password: d.password,
         name: d.name,
         initials: d.initials, // 💡 추가
         nickname: d.nickname, // 💡 추가 (ACA2000 별칭)
         role: d.role
       }]);
+      if (error) {
+        if (error.code === '23505') {
+          alert(DUPLICATE_LOGIN_ID_MESSAGE);
+        } else {
+          alert('선생님 계정 등록에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+        }
+        throw error;
+      }
       await fetchTeachers(academy.id);
     }
-    catch (e) {
-      console.error(e);
-      await handleAuthError(e);
+    catch (e: any) {
+      if (e?.code !== '23505') {
+        console.error('[handleAddNewTeacherAccount] failed:', e?.code || 'unknown');
+        await handleAuthError(e);
+      }
+      throw e;
     }
   };
 
