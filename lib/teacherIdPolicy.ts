@@ -1,5 +1,5 @@
 export const DUPLICATE_LOGIN_ID_MESSAGE =
-  '사용할 수 없는 아이디입니다. 다른 아이디를 입력해 주세요.';
+  '이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.';
 
 /** 선생님/원장 login_id를 비교·저장·Auth 이메일 생성 전에 일관되게 정규화 */
 export function normalizeTeacherLoginId(raw: unknown): string {
