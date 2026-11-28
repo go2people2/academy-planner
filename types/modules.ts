@@ -12,6 +12,24 @@ export type ActivationCodeStatus = 'issued' | 'used' | 'expired' | 'revoked';
 
 export type DeviceStatus = 'active' | 'revoked';
 
+export type DeviceAuthStatus =
+  | 'none'              // 오답노트 미사용
+  | 'unregistered'      // 기기 미등록
+  | 'unconfigured'      // 세션 식별 불가 (확인 필요)
+  | 'active'            // 정상 (잔여 7일 초과)
+  | 'expiring_soon'     // 만료 임박 (잔여 7일 이내)
+  | 'partial_expired'   // 일부 기기 만료 (다중 기기 중 일부 만료)
+  | 'expired'           // 모든 기기 만료
+  | 'revoked';          // 차단됨
+
+export interface DeviceSessionInfo {
+  id: string;
+  expires_at: string;
+  last_used_at?: string;
+  is_expired: boolean;
+  days_remaining: number;
+}
+
 export interface AcademyModule {
   id: string;
   academy_id: string;
@@ -59,6 +77,8 @@ export interface AcademyDevice {
   last_seen_at: string;
   revoked_at?: string | null;
   metadata?: Record<string, any>;
+  session?: DeviceSessionInfo | null;
+  has_ambiguous_sessions?: boolean;
 }
 
 export interface AcademyModuleOverview {
@@ -72,6 +92,14 @@ export interface AcademyModuleOverview {
   active_device_count: number;
   registered_devices: AcademyDevice[];
   is_legacy_installation: boolean; // 기존 .env 설치본 여부
+  device_auth_summary?: {
+    status: DeviceAuthStatus;
+    earliest_expires_at?: string | null;
+    days_remaining?: number | null;
+    total_devices: number;
+    active_devices: number;
+    expired_devices: number;
+  };
   latest_activity: {
     source: 'AMS' | 'HokmaNote' | 'none';
     timestamp?: string;

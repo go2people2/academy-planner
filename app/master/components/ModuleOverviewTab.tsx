@@ -125,6 +125,7 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                   <th className="py-3 px-3">AMS 플래너</th>
                   <th className="py-3 px-3">HokmaNote 조판기</th>
                   <th className="py-3 px-3">Mac 기기 상태</th>
+                  <th className="py-3 px-3">기기 인증 만료일</th>
                   <th className="py-3 px-3">최근 활동</th>
                   <th className="py-3 px-4 text-right">관리</th>
                 </tr>
@@ -215,6 +216,103 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                         ) : (
                           <span className="text-[10px] text-gray-600">-</span>
                         )}
+                      </td>
+
+                      {/* 기기 인증 만료일 (KST) */}
+                      <td className="py-3.5 px-3">
+                        {(() => {
+                          const auth = ac.device_auth_summary;
+                          if (!auth || auth.status === 'none') {
+                            return <span className="text-[10px] text-gray-600 font-bold">-</span>;
+                          }
+                          if (auth.status === 'unregistered') {
+                            return <span className="text-[10px] text-gray-500 font-medium">기기 미등록</span>;
+                          }
+                          if (auth.status === 'unconfigured') {
+                            return (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[9px] font-bold">
+                                세션 확인 필요
+                              </span>
+                            );
+                          }
+                          if (auth.status === 'revoked') {
+                            return (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-[2px] bg-red-500/10 text-red-400 border border-red-500/20 text-[9px] font-bold">
+                                차단됨
+                              </span>
+                            );
+                          }
+
+                          const formattedDate = auth.earliest_expires_at
+                            ? new Intl.DateTimeFormat('ko-KR', {
+                                timeZone: 'Asia/Seoul',
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: false,
+                              }).format(new Date(auth.earliest_expires_at))
+                            : '-';
+
+                          if (auth.status === 'partial_expired') {
+                            return (
+                              <div className="space-y-0.5">
+                                <div className="flex items-center gap-1">
+                                  <span className="px-1.5 py-0.2 rounded-[2px] bg-red-500/10 text-red-400 border border-red-500/20 text-[9px] font-bold">
+                                    일부 기기 만료
+                                  </span>
+                                  {auth.total_devices > 1 && (
+                                    <span className="text-[9px] text-gray-400">({auth.expired_devices}/{auth.total_devices}대)</span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-gray-400 font-mono block">
+                                  유효 만료: {formattedDate}
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          if (auth.status === 'expired') {
+                            const daysAgo = Math.abs(auth.days_remaining || 0);
+                            return (
+                              <div className="space-y-0.5">
+                                <span className="px-1.5 py-0.2 rounded-[2px] bg-red-500/10 text-red-400 border border-red-500/20 text-[9px] font-bold inline-block">
+                                  만료됨 (D+{daysAgo})
+                                </span>
+                                <span className="text-[10px] text-red-400/80 font-mono block">
+                                  {formattedDate}
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          if (auth.status === 'expiring_soon') {
+                            const dDay = auth.days_remaining;
+                            return (
+                              <div className="space-y-0.5">
+                                <span className="px-1.5 py-0.2 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[9px] font-bold inline-block">
+                                  만료 임박 (D-{dDay})
+                                </span>
+                                <span className="text-[10px] text-amber-300 font-mono block">
+                                  {formattedDate}
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          // auth.status === 'active' (정상)
+                          return (
+                            <div className="space-y-0.5">
+                              <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold inline-block">
+                                정상 (D-{auth.days_remaining})
+                              </span>
+                              <span className="text-[10px] text-gray-300 font-mono block">
+                                {formattedDate}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* 최근 활동 */}

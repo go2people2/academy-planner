@@ -3,8 +3,9 @@
 import React from 'react';
 import { AcademyModuleOverview, ModuleStatus, ActivationCode } from '@/types/modules';
 import { motion } from 'framer-motion';
-import { X, Laptop, ShieldCheck, Trash2, Loader2, Ban } from 'lucide-react';
+import { X, ShieldCheck, Loader2 } from 'lucide-react';
 import { HokmaActivationSection } from './HokmaActivationSection';
+import { RegisteredDevicesSection } from './RegisteredDevicesSection';
 
 interface ModuleManageModalProps {
   academy: AcademyModuleOverview | null;
@@ -31,6 +32,8 @@ interface ModuleManageModalProps {
   isInstallUrlConfigured: boolean;
   isRevokingDevice: boolean;
   onRevokeDevice: (deviceId: string) => void;
+  isExtendingSessionId?: string | null;
+  onExtendSession?: (deviceId: string, sessionId: string, expectedExpiresAt: string) => void;
 }
 
 export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
@@ -58,6 +61,8 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
   isInstallUrlConfigured,
   isRevokingDevice,
   onRevokeDevice,
+  isExtendingSessionId,
+  onExtendSession,
 }) => {
   if (!isOpen || !academy) return null;
 
@@ -73,10 +78,10 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 8 }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#121212] border border-white/10 rounded-sm max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-white"
+        className="bg-[#121212] border border-white/10 rounded-sm max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-white"
       >
         {/* 헤더 */}
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4 bg-[#141414]">
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4 bg-[#141414] shrink-0">
           <div>
             <h3 className="text-sm font-black text-white flex items-center gap-2">
               <span>{academy.academy_name}</span>
@@ -95,8 +100,8 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
           </button>
         </div>
 
-        {/* 본문 스크롤 영역 */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6 custom-scrollbar-v text-xs">
+        {/* 본문 스크롤 영역 (하단 닫기 영역과 여백 분리) */}
+        <div className="flex-1 overflow-y-auto p-5 pb-8 space-y-6 custom-scrollbar-v text-xs">
           {/* 섹션 1: 모듈별 사용 권한 설정 */}
           <div className="space-y-3 bg-white/[0.02] border border-white/5 p-4 rounded-sm">
             <div className="flex items-center justify-between">
@@ -180,71 +185,18 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
             isInstallUrlConfigured={isInstallUrlConfigured}
           />
 
-          {/* 섹션 3: 등록된 Mac 기기 현황 및 원격 제어 */}
-          <div className="space-y-3 bg-white/[0.02] border border-white/5 p-4 rounded-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                <Laptop size={14} className="text-purple-400" />
-                <span>3. 등록 승인된 Mac 기기 ({academy.registered_devices?.length || 0}대 / 최대 {academy.hokmanote_max_devices}대)</span>
-              </span>
-            </div>
-
-            {(!academy.registered_devices || academy.registered_devices.length === 0) ? (
-              <div className="py-4 text-center text-xs text-gray-500 bg-black/20 rounded border border-white/[0.03]">
-                등록된 Mac 기기가 없습니다. 원장님이 설치 코드로 첫 인증을 완료하면 자동으로 기기가 등록됩니다.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {academy.registered_devices.map((device) => {
-                  const isActive = device.status === 'active';
-                  return (
-                    <div
-                      key={device.id}
-                      className="p-3 bg-black/40 border border-white/5 rounded flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-white">{device.device_name}</span>
-                          <span className="text-[10px] font-mono text-gray-400 uppercase">
-                            ({device.platform} {device.os_version || ''})
-                          </span>
-                          {isActive ? (
-                            <span className="px-1.5 py-0.5 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold">
-                              연결 정상
-                            </span>
-                          ) : (
-                            <span className="px-1.5 py-0.5 rounded-[2px] bg-red-500/10 text-red-400 border border-red-500/20 text-[9px] font-bold">
-                              차단됨
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-gray-400 flex items-center gap-2">
-                          <span>최근 접속: {device.last_seen_at ? new Date(device.last_seen_at).toLocaleString('ko-KR') : '기록 없음'}</span>
-                          <span>•</span>
-                          <span>앱 버전: {device.app_version || '알 수 없음'}</span>
-                        </div>
-                      </div>
-
-                      {isActive && (
-                        <button
-                          onClick={() => onRevokeDevice(device.id)}
-                          disabled={isRevokingDevice}
-                          className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded text-[10px] font-bold transition-all flex items-center gap-1"
-                        >
-                          <Ban size={11} />
-                          <span>기기 해제</span>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {/* 섹션 3: 등록된 Mac 기기 현황 및 원격 제어 (RegisteredDevicesSection 위임) */}
+          <RegisteredDevicesSection
+            academy={academy}
+            isRevokingDevice={isRevokingDevice}
+            onRevokeDevice={onRevokeDevice}
+            isExtendingSessionId={isExtendingSessionId}
+            onExtendSession={onExtendSession}
+          />
         </div>
 
-        {/* 푸터 */}
-        <div className="flex items-center justify-end px-5 py-3 border-t border-white/10 bg-[#141414]">
+        {/* 푸터 (고정 하단 바) */}
+        <div className="flex items-center justify-end px-5 py-3 border-t border-white/10 bg-[#141414] shrink-0">
           <button
             onClick={onClose}
             className="px-4 py-1.5 bg-white/10 hover:bg-white/15 text-white rounded text-xs font-bold transition-all"

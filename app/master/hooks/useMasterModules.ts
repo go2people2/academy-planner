@@ -38,6 +38,9 @@ export function useMasterModules(isAuthorized: boolean) {
   // 기기 해제 처리 상태
   const [isRevokingDevice, setIsRevokingDevice] = useState(false);
 
+  // 기기 세션 연장 처리 상태
+  const [isExtendingSessionId, setIsExtendingSessionId] = useState<string | null>(null);
+
   // 1. 모듈 현황 목록 조회
   const fetchModuleOverviews = useCallback(async () => {
     if (!isAuthorized) return;
@@ -334,6 +337,66 @@ export function useMasterModules(isAuthorized: boolean) {
     }
   }, [fetchModuleOverviews, closeModuleModal]);
 
+  // 6-1. 기기 세션 30일 연장 처리
+  const handleExtendSession = useCallback(async (deviceId: string, sessionId: string, expectedExpiresAt: string) => {
+    if (!confirm('해당 기기의 인증 기간을 30일 연장하시겠습니까?')) return;
+    setIsExtendingSessionId(sessionId);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token || '';
+
+      const res = await fetch(`/api/master/devices/${deviceId}/extend-session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          expected_expires_at: expectedExpiresAt,
+          reason: '관리자 30일 기간 연장',
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || '세션 연장에 실패했습니다.');
+      }
+
+      alert('기기 인증 기간이 30일 연장되었습니다.');
+      await fetchModuleOverviews();
+      if (selectedAcademy) {
+        setSelectedAcademy(prev => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            registered_devices: prev.registered_devices.map(d => {
+              if (d.id === deviceId && d.session) {
+                const newExp = data.new_expires_at;
+                const newExpTime = new Date(newExp).getTime();
+                return {
+                  ...d,
+                  session: {
+                    ...d.session,
+                    expires_at: newExp,
+                    is_expired: newExpTime <= Date.now(),
+                    days_remaining: Math.ceil((newExpTime - Date.now()) / (1000 * 60 * 60 * 24)),
+                  },
+                };
+              }
+              return d;
+            }),
+          };
+        });
+      }
+    } catch (err: any) {
+      console.error('Extend session error:', err);
+      alert(err.message || '세션 연장 처리 중 오류가 발생했습니다.');
+    } finally {
+      setIsExtendingSessionId(null);
+    }
+  }, [fetchModuleOverviews, selectedAcademy]);
+
   // 7. 필터링된 학원 목록 계산
   const filteredOverviews = useMemo(() => {
     return moduleOverviews.filter((ac) => {
@@ -399,6 +462,8 @@ export function useMasterModules(isAuthorized: boolean) {
     isInstallUrlConfigured,
     isRevokingDevice,
     handleRevokeDevice,
+    isExtendingSessionId,
+    handleExtendSession,
     summaryStats,
   };
 }

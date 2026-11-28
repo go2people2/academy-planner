@@ -52,14 +52,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (new Date(session.expires_at).getTime() < Date.now()) {
+    const now = Date.now();
+
+    // 만료 경계: expires_at <= 현재 시각이면 만료로 일관되게 처리 (30일 최초 만료 정책 유지)
+    if (new Date(session.expires_at).getTime() <= now) {
       return NextResponse.json(
         { success: false, error_code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다. 새 설치 코드로 재인증해 주세요.' },
         { status: 401 }
       );
     }
 
-    // 2. 기기 상태 검증
+    // 2. 기기 상태 검증 (차단 기기 방어)
     const { data: device, error: devErr } = await supabaseAdmin
       .from('academy_devices')
       .select('id, academy_id, status')
@@ -73,20 +76,44 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. 학원 정보 조회
+    // 3. 오답노트 모듈 이용 권한 검증 (hokmanote 모듈 정지/비활성 방어)
+    const { data: mod } = await supabaseAdmin
+      .from('academy_modules')
+      .select('status')
+      .eq('academy_id', device.academy_id)
+      .eq('module_code', 'hokmanote')
+      .maybeSingle();
+
+    if (mod && ['inactive', 'suspended'].includes(mod.status)) {
+      return NextResponse.json(
+        { success: false, error_code: 'MODULE_SUSPENDED', message: '오답노트 모듈 이용 권한이 정지되었거나 비활성 상태입니다.' },
+        { status: 403 }
+      );
+    }
+
+    // 4. 학원 정보 조회
     const { data: academy } = await supabaseAdmin
       .from('ams_academies')
       .select('slug')
       .eq('id', device.academy_id)
       .single();
 
-    // 4. last_used_at 갱신
-    await supabaseAdmin
+    // 5. last_used_at 갱신 (슬라이딩 자동 연장 제외: 세션 만료일은 AMS 관리자가 수동 연장)
+    const nowIso = new Date(now).toISOString();
+    const { error: updateErr } = await supabaseAdmin
       .from('device_sessions')
-      .update({ last_used_at: new Date().toISOString() })
-      .eq('id', session.id);
+      .update({ last_used_at: nowIso })
+      .eq('id', session.id)
+      .is('revoked_at', null);
 
-    // 5. 새 Access Token 발급
+    if (updateErr) {
+      return NextResponse.json(
+        { success: false, error_code: 'SESSION_INVALID', message: '세션 갱신에 실패했습니다.' },
+        { status: 401 }
+      );
+    }
+
+    // 6. 새 Access Token 발급 (1시간 유효, refresh token은 비회전 유지)
     const newAccessToken = generateDeviceToken({
       device_id: device.id,
       academy_id: device.academy_id,

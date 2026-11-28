@@ -99,6 +99,8 @@ export default function MasterDashboard() {
     isInstallUrlConfigured,
     isRevokingDevice,
     handleRevokeDevice,
+    isExtendingSessionId,
+    handleExtendSession,
     summaryStats,
   } = useMasterModules(isAuthorized);
 
@@ -973,6 +975,8 @@ export default function MasterDashboard() {
         onRevealCode={handleRevealCode}
         installUrl={installUrl}
         isInstallUrlConfigured={isInstallUrlConfigured}
+        isExtendingSessionId={isExtendingSessionId}
+        onExtendSession={handleExtendSession}
       />
     </div>
   );
