@@ -320,7 +320,7 @@ export default function AIBulkBriefingView({
       return;
     }
 
-    const modelDisplayName = selectedModel === 'openai' ? 'OpenAI GPT-4o' : 'Google Gemini Pro';
+    const modelDisplayName = selectedModel === 'openai' ? 'OpenAI GPT-4o' : 'Google Gemini 4 Hydrogen';
 
     // 헤더 행 정의
     const headers = [
@@ -528,7 +528,7 @@ export default function AIBulkBriefingView({
                       : 'bg-transparent text-gray-500 border-white/5 hover:text-gray-300'
                   }`}
                 >
-                  {model === 'openai' ? 'OpenAI GPT-4o' : 'Google Gemini Pro'}
+                  {model === 'openai' ? 'OpenAI GPT-4o' : 'Google Gemini 4 Hydrogen'}
                 </button>
               ))}
             </div>

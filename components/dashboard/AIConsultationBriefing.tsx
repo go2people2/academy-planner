@@ -268,7 +268,7 @@ export default function AIConsultationBriefing({ student, onBriefingSaved, isLig
                   : 'bg-transparent text-gray-500 border-transparent hover:text-gray-400'
             }`}
           >
-            {model === 'openai' ? 'OpenAI GPT-4o' : 'Google Gemini Pro'}
+            {model === 'openai' ? 'OpenAI GPT-4o' : 'Google Gemini 4 Hydrogen'}
           </button>
         ))}
       </div>
@@ -312,7 +312,7 @@ export default function AIConsultationBriefing({ student, onBriefingSaved, isLig
                 className="mx-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-[2px] text-[10px] font-black uppercase tracking-wider transition-all shadow-lg shadow-blue-900/30 flex items-center gap-1.5"
               >
                 <Sparkles size={12} />
-                {selectedModel === 'openai' ? 'GPT-4o로 분석 시작' : 'Gemini Pro로 분석 시작'}
+                {selectedModel === 'openai' ? 'GPT-4o로 분석 시작' : 'Gemini 4 Hydrogen으로 분석 시작'}
               </button>
             </div>
           )}

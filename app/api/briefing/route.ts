@@ -16,7 +16,7 @@ const supabaseAdmin = createClient(
 // 허용된 AI 모델 목록
 const ALLOWED_MODELS: Record<string, { provider: 'openai' | 'gemini'; actualModel: string }> = {
   openai: { provider: 'openai', actualModel: 'gpt-4o' },
-  gemini: { provider: 'gemini', actualModel: 'gemini-3.5-flash-lite' },
+  gemini: { provider: 'gemini', actualModel: 'gemini-4-hydrogen' },
 };
 
 // 교사 세션 JWT 인증 검증 헬퍼
