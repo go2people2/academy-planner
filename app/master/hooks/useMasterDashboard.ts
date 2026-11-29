@@ -319,7 +319,7 @@ export function useMasterDashboard() {
         },
         body: JSON.stringify({ 
           academyId: editingAcademy.id, 
-          slug: editingAcademy.slug 
+          confirmSlug: deleteConfirmInput.trim() 
         })
       });
       const data = await res.json();
