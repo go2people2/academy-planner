@@ -19,6 +19,9 @@ const ALLOWED_MODELS: Record<string, { provider: 'openai' | 'gemini'; actualMode
   gemini: { provider: 'gemini', actualModel: 'gemini-4-hydrogen' },
 };
 
+// Gemini 1순위 모델 일시 혼잡(503/429) 시 자동 폴백 모델 목록
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
 // 교사 세션 JWT 인증 검증 헬퍼
 async function authenticateTeacher(req: NextRequest) {
   const authHeader = req.headers.get('Authorization');
@@ -80,7 +83,8 @@ export async function POST(req: NextRequest) {
     if (!ALLOWED_MODELS[modelKey]) {
       return NextResponse.json({ error: `지원하지 않는 모델입니다: ${modelKey}` }, { status: 400 });
     }
-    const { provider: verifiedProvider, actualModel: verifiedActualModel } = ALLOWED_MODELS[modelKey];
+    const verifiedProvider = ALLOWED_MODELS[modelKey].provider;
+    let verifiedActualModel = ALLOWED_MODELS[modelKey].actualModel;
 
     const safeRequestId = (requestId && typeof requestId === 'string') 
       ? requestId.slice(0, 64) 
@@ -326,34 +330,65 @@ ${formattedExams || '기록된 정기 고사 성적이 없습니다.'}
         return NextResponse.json({ error: 'Google Gemini API 키가 설정되지 않았습니다. .env.local 파일을 확인해 주세요.' }, { status: 500 });
       }
 
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${verifiedActualModel}:generateContent?key=${apiKey}`;
-      const geminiRes = await fetch(geminiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: `${systemPrompt}\n\n[데이터]\n${userPrompt}` }
-              ]
-            }
-          ],
-          generationConfig: {
-            temperature: 0.7
-          }
-        })
-      });
+      const candidateModels = [
+        verifiedActualModel,
+        ...GEMINI_FALLBACK_MODELS.filter((m) => m !== verifiedActualModel),
+      ];
+      let geminiData: any = null;
+      let lastStatus = 500;
 
-      if (!geminiRes.ok) {
+      for (let idx = 0; idx < candidateModels.length; idx++) {
+        const candidateModel = candidateModels[idx];
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent?key=${apiKey}`;
+        const geminiRes = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { text: `${systemPrompt}\n\n[데이터]\n${userPrompt}` }
+                ]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.7
+            }
+          })
+        });
+
+        if (geminiRes.ok) {
+          geminiData = await geminiRes.json();
+          verifiedActualModel = candidateModel;
+          break;
+        }
+
+        lastStatus = geminiRes.status;
         const errorData = await geminiRes.json().catch(() => ({}));
-        console.error('Gemini API Error details:', { status: geminiRes.status, model: verifiedActualModel, message: errorData.error?.message });
+        const isTransientOverload = geminiRes.status === 503 || geminiRes.status === 429;
+        const hasNextFallback = idx < candidateModels.length - 1;
+
+        console.error('Gemini API Error details:', {
+          status: geminiRes.status,
+          model: candidateModel,
+          fallbackTo: isTransientOverload && hasNextFallback ? candidateModels[idx + 1] : null,
+          message: errorData.error?.message,
+        });
+
+        if (isTransientOverload && hasNextFallback) {
+          continue;
+        }
+
         throw new Error(`Gemini 브리핑 연결에 실패했습니다. (상태 코드: ${geminiRes.status})`);
       }
 
-      const geminiData = await geminiRes.json();
+      if (!geminiData) {
+        throw new Error(`Gemini 브리핑 연결에 실패했습니다. (상태 코드: ${lastStatus})`);
+      }
+
       aiResponseText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || '';
 
       // Gemini 토큰 추출 및 추정 원가 산출 (gemini-3.5-flash-lite: 입력 $0.075/1M, 출력 $0.30/1M 기준)
