@@ -90,6 +90,14 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
             <span className="text-[10px] text-blue-400 font-bold uppercase tracking-wider block mt-0.5">
               Hokma 제품군 모듈 및 기기 관리
             </span>
+            <span className="text-[11px] text-gray-300 font-mono block mt-1">
+              원장 ID:{' '}
+              {academy.admin_accounts && academy.admin_accounts.length > 0
+                ? academy.admin_accounts
+                    .map((a) => (a.name ? `${a.login_id} (${a.name})` : a.login_id))
+                    .join(', ')
+                : '미등록'}
+            </span>
           </div>
           <button
             onClick={onClose}

@@ -81,10 +81,16 @@ export interface AcademyDevice {
   has_ambiguous_sessions?: boolean;
 }
 
+export interface AcademyAdminAccount {
+  login_id: string;
+  name: string;
+}
+
 export interface AcademyModuleOverview {
   id: string;
   academy_name: string;
   slug: string;
+  admin_accounts?: AcademyAdminAccount[];
   is_suspended: boolean;
   ams_status: ModuleStatus;
   hokmanote_status: ModuleStatus;

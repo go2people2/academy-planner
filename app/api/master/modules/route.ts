@@ -81,7 +81,29 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 4) 최신 활동 조회를 위해 최근 30일간의 ams_session_logs 일지 최신 생성일자 집계
+    // 4) 학원별 활성 원장(admin) 계정 목록 조회 (비밀번호 제외)
+    const { data: rawAdmins } = await supabaseAdmin
+      .from('ams_teachers')
+      .select('academy_id, login_id, name')
+      .eq('role', 'admin')
+      .or('is_deleted.is.null,is_deleted.eq.false')
+      .order('login_id', { ascending: true });
+
+    const adminsByAcademy = new Map<string, { login_id: string; name: string }[]>();
+    if (rawAdmins) {
+      rawAdmins.forEach((a: any) => {
+        if (!a.academy_id || !a.login_id) return;
+        if (!adminsByAcademy.has(a.academy_id)) {
+          adminsByAcademy.set(a.academy_id, []);
+        }
+        adminsByAcademy.get(a.academy_id)!.push({
+          login_id: a.login_id,
+          name: a.name || '',
+        });
+      });
+    }
+
+    // 4-1) 최신 활동 조회를 위해 최근 30일간의 ams_session_logs 일지 최신 생성일자 집계
     const { data: recentLogs } = await supabaseAdmin
       .from('ams_session_logs')
       .select('academy_id, session_date, created_at')
@@ -283,6 +305,7 @@ export async function GET(req: NextRequest) {
         id: ac.id,
         academy_name: ac.academy_name,
         slug: ac.slug,
+        admin_accounts: adminsByAcademy.get(ac.id) || [],
         is_suspended: isSuspended,
         ams_status: amsStatus,
         hokmanote_status: hokmaStatus,

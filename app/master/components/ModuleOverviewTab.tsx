@@ -164,6 +164,12 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                           )}
                         </div>
                         <span className="text-[10px] text-gray-500 font-mono block mt-0.5">/{ac.slug}</span>
+                        <span className="text-[10px] text-blue-300/80 font-mono block mt-0.5">
+                          원장 ID:{' '}
+                          {ac.admin_accounts && ac.admin_accounts.length > 0
+                            ? ac.admin_accounts.map((a) => a.login_id).join(', ')
+                            : '미등록'}
+                        </span>
                       </td>
 
                       {/* AMS 플래너 상태 */}
