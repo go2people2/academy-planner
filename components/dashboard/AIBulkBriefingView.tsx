@@ -19,6 +19,8 @@ type StudentTaskStatus = 'idle' | 'waiting' | 'generating' | 'completed' | 'fail
 interface BriefingResultItem {
   text: string;
   createdAt: string;
+  actualModel?: string;
+  fallbackUsed?: boolean;
 }
 
 export default function AIBulkBriefingView({
@@ -206,7 +208,11 @@ export default function AIBulkBriefingView({
         throw new Error(data.error || '상담 브리핑 생성에 실패했습니다.');
       }
 
-      return data.briefing as string;
+      return {
+        text: data.briefing as string,
+        actualModel: data.actualModel as string | undefined,
+        fallbackUsed: Boolean(data.fallbackUsed),
+      };
     },
     []
   );
@@ -235,7 +241,7 @@ export default function AIBulkBriefingView({
       setStatusMap((prev) => ({ ...prev, [student.id]: 'generating' }));
 
       try {
-        const briefingText = await executeBriefingForStudent(
+        const briefingResult = await executeBriefingForStudent(
           student.id,
           selectedModel,
           startDate,
@@ -248,8 +254,10 @@ export default function AIBulkBriefingView({
         setResultsMap((prev) => ({
           ...prev,
           [student.id]: {
-            text: briefingText,
+            text: briefingResult.text,
             createdAt: kstFormatted,
+            actualModel: briefingResult.actualModel,
+            fallbackUsed: briefingResult.fallbackUsed,
           },
         }));
         setStatusMap((prev) => ({ ...prev, [student.id]: 'completed' }));
@@ -281,7 +289,7 @@ export default function AIBulkBriefingView({
     });
 
     try {
-      const briefingText = await executeBriefingForStudent(
+      const briefingResult = await executeBriefingForStudent(
         studentId,
         selectedModel,
         startDate,
@@ -294,8 +302,10 @@ export default function AIBulkBriefingView({
       setResultsMap((prev) => ({
         ...prev,
         [studentId]: {
-          text: briefingText,
+          text: briefingResult.text,
           createdAt: kstFormatted,
+          actualModel: briefingResult.actualModel,
+          fallbackUsed: briefingResult.fallbackUsed,
         },
       }));
       setStatusMap((prev) => ({ ...prev, [studentId]: 'completed' }));
@@ -347,7 +357,9 @@ export default function AIBulkBriefingView({
         resultItem.createdAt,
         startDate,
         endDate,
-        modelDisplayName,
+        resultItem.actualModel
+          ? `${resultItem.actualModel}${resultItem.fallbackUsed ? ' (폴백)' : ''}`
+          : modelDisplayName,
         st.name,
         st.school || '미지정',
         st.grade || '',
@@ -858,8 +870,11 @@ export default function AIBulkBriefingView({
                                 <Sparkles size={13} className="text-blue-400" />
                                 {st.name} 학생 AI 상담 브리핑 초안 리포트
                               </h4>
-                              <span className="text-[10px] text-gray-400 font-bold">
-                                분석 모델: {selectedModel.toUpperCase()}
+                              <span className={`text-[10px] font-bold ${
+                                resultsMap[st.id]?.fallbackUsed ? 'text-amber-400' : 'text-gray-400'
+                              }`}>
+                                사용 모델: {resultsMap[st.id]?.actualModel || selectedModel.toUpperCase()}
+                                {resultsMap[st.id]?.fallbackUsed ? ' (혼잡으로 자동 폴백)' : ''}
                               </span>
                             </div>
                             <div className="prose prose-invert max-w-none space-y-2">

@@ -84,7 +84,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `지원하지 않는 모델입니다: ${modelKey}` }, { status: 400 });
     }
     const verifiedProvider = ALLOWED_MODELS[modelKey].provider;
-    let verifiedActualModel = ALLOWED_MODELS[modelKey].actualModel;
+    const primaryActualModel = ALLOWED_MODELS[modelKey].actualModel;
+    let verifiedActualModel = primaryActualModel;
 
     const safeRequestId = (requestId && typeof requestId === 'string') 
       ? requestId.slice(0, 64) 
@@ -439,6 +440,8 @@ ${formattedExams || '기록된 정기 고사 성적이 없습니다.'}
     return NextResponse.json({
       success: true,
       model: modelKey,
+      actualModel: verifiedActualModel,
+      fallbackUsed: verifiedActualModel !== primaryActualModel,
       briefing: aiResponseText
     });
 

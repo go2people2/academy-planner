@@ -15,6 +15,7 @@ export default function AIConsultationBriefing({ student, onBriefingSaved, isLig
   const [activeModels, setActiveModels] = useState<string[]>(['openai']);
   const [selectedModel, setSelectedModel] = useState<string>('openai');
   const [briefings, setBriefings] = useState<Record<string, string>>({});
+  const [briefingMeta, setBriefingMeta] = useState<Record<string, { actualModel?: string; fallbackUsed?: boolean }>>({});
   const [loadingModel, setLoadingModel] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -98,6 +99,13 @@ export default function AIConsultationBriefing({ student, onBriefingSaved, isLig
       setBriefings((prev) => ({
         ...prev,
         [model]: data.briefing
+      }));
+      setBriefingMeta((prev) => ({
+        ...prev,
+        [model]: {
+          actualModel: data.actualModel,
+          fallbackUsed: Boolean(data.fallbackUsed),
+        },
       }));
     } catch (err: any) {
       console.error(err);
@@ -293,6 +301,23 @@ export default function AIConsultationBriefing({ student, onBriefingSaved, isLig
 
           {briefings[selectedModel] ? (
             <div className="space-y-3 prose prose-invert max-w-none">
+              {briefingMeta[selectedModel]?.actualModel && (
+                <div className="flex items-center justify-end mb-2">
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-[10px] font-bold border ${
+                    briefingMeta[selectedModel]?.fallbackUsed
+                      ? isLight
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                      : isLight
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-blue-500/10 text-blue-300 border-blue-500/20'
+                  }`}>
+                    <Cpu size={11} />
+                    사용 모델: {briefingMeta[selectedModel].actualModel}
+                    {briefingMeta[selectedModel]?.fallbackUsed ? ' (혼잡으로 자동 폴백)' : ''}
+                  </span>
+                </div>
+              )}
               {renderMarkdown(briefings[selectedModel])}
             </div>
           ) : loadingModel === selectedModel ? (
