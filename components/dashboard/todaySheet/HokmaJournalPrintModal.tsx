@@ -857,14 +857,23 @@ export default function HokmaJournalPrintModal({
                   }
                 }
 
-                // 더 많은 학습 정보(수행진도/숙제 등)가 채워진 세션을 우선 채택
+                // 더 많은 학습 정보(수행진도/숙제/숙제평가 등)가 채워진 세션을 우선 채택, 동점 시 최신 수정(updated_at) 우선
                 if (!uniqueLogsMap.has(rawDateStr)) {
                   uniqueLogsMap.set(rawDateStr, log);
                 } else {
                   const existing = uniqueLogsMap.get(rawDateStr)!;
-                  const newScore = (log.completed_classwork_text ? 2 : 0) + (log.homework_text ? 2 : 0) + (log.attendance_status ? 1 : 0);
-                  const oldScore = (existing.completed_classwork_text ? 2 : 0) + (existing.homework_text ? 2 : 0) + (existing.attendance_status ? 1 : 0);
-                  if (newScore > oldScore) {
+                  const hasHwEval = (l: any) =>
+                    getHwEval(l.test_result) !== undefined || getHwGrade(l.test_result) !== undefined;
+                  const calcScore = (l: any) =>
+                    (l.completed_classwork_text ? 2 : 0) +
+                    (l.homework_text ? 2 : 0) +
+                    (hasHwEval(l) ? 2 : 0) +
+                    (l.attendance_status ? 1 : 0);
+                  const newScore = calcScore(log);
+                  const oldScore = calcScore(existing);
+                  const newUpdated = String((log as any).updated_at || (log as any).created_at || '');
+                  const oldUpdated = String((existing as any).updated_at || (existing as any).created_at || '');
+                  if (newScore > oldScore || (newScore === oldScore && newUpdated > oldUpdated)) {
                     uniqueLogsMap.set(rawDateStr, log);
                   }
                 }
