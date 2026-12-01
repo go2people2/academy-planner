@@ -416,20 +416,18 @@ export function useTodaySheetRows({
         }
 
         if (!expandedResult.some(item => item.id === makeupId)) {
-          const pastRegularLogs = (s.allLogs || [])
-            .filter((l: any) => {
-              const lDate = l.date || l.session_date || '';
-              if (lDate >= selectedDate) return false;
-              const course = l.course_name ? l.course_name.trim() : '정규';
-              return course === '정규' && !((l.attendance_status || '').startsWith('결석'));
-            })
-            .sort((a: any, b: any) => String(b.date || b.session_date).localeCompare(String(a.date || a.session_date)));
-
-          const rawMakeupLastSession = pastRegularLogs.length > 0 ? pastRegularLogs[0] : s.lastSession;
-          const makeupLastSession = formatLastSessionHomework(rawMakeupLastSession);
-
           const makeupCourseName = mLog.course_name && mLog.course_name.trim() !== '' ? mLog.course_name.trim() : '정규';
           const isSpecialMakeup = makeupCourseName !== '정규';
+
+          const pastLogsForMakeup = (s.allLogs || [])
+            .filter((l: any) => (l.date || l.session_date) < selectedDate)
+            .sort((a: any, b: any) => String(b.date || b.session_date).localeCompare(String(a.date || a.session_date)));
+
+          const makeupAggregatedHw = calculateAggregatedHw(pastLogsForMakeup, academyInfo, s, makeupCourseName);
+          const makeupBaseSession = selectBaseSession(s.allLogs || [], selectedDate, academyInfo?.operation_settings?.holidays, makeupCourseName);
+          const makeupLastSession = makeupBaseSession
+            ? { ...makeupBaseSession, homework_text: makeupAggregatedHw }
+            : (makeupAggregatedHw ? { id: 'temp', homework_text: makeupAggregatedHw } as any : undefined);
 
           expandedResult.push({
             ...s,

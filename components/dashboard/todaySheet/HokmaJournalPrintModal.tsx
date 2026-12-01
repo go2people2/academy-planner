@@ -1172,7 +1172,7 @@ export default function HokmaJournalPrintModal({
                       </tbody>
                     </table>
                     <div className="hj-desc-text">
-                      ※ 0점 - 하나도 안함 / 4점 - 풀이만 / 7점 - 채점까지 / 10점 - 완벽하게함(오답까지) : 내준 숙제를 다 해왔을 때는 10점 만점입니다.
+                      ※ 10점 - 완벽 / 8점 - 우수 / 5점 - 보통 / 3점 - 미흡 / 0점 - 부진 / N - 미지참 / - - 숙제 없음
                     </div>
                     </div>
 

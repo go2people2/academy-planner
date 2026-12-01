@@ -1,5 +1,6 @@
 import { getTodayStr, getDayOfWeek, getInitial } from './utils';
 import { ATTENDANCE_STATUS, normalizeAttendanceStatus } from './sessionFieldMap';
+import { getHwGrade } from './sessionTestResult';
 import { Student, SessionLog, StudentStatus, Task } from '@/types/dashboard';
 
 // 1. 교재 코드를 실제 이름으로 변환하는 유틸리티
@@ -174,19 +175,44 @@ export const calculateAggregatedHw = (pastLogs: SessionLog[], academy: any, stud
     return "";
   }
 
-  // 가장 최근에 유효한 숙제가 작성되었던 1회의 과거 수업 찾기 (무효 문구는 스킵하고 그 전 수업 계속 추적)
+  // 가장 최근 유효 숙제 취합 + 직전 수업이 숙제 미지참(gradeF)이면 그 이전 숙제도 (N) 표기로 함께 이월 (최대 3회)
+  const MAX_MISSED_CARRYOVER = 3;
+  const collected: string[] = [];
+  let carryOverMissed = false;
+  let missedCount = 0;
+
   for (const log of logsToProcess) {
     const attStatus = log.attendance_status || '';
     const isAbsent = attStatus.startsWith('결석');
-    const hw = log.homework_text ? log.homework_text.trim() : '';
+    if (isAbsent) continue;
 
-    if (!isAbsent && isValidHomeworkText(hw)) {
+    const hw = log.homework_text ? log.homework_text.trim() : '';
+    const hasValidHw = isValidHomeworkText(hw);
+    const isMissedBring = getHwGrade(log.test_result) === 'gradeF';
+
+    if (hasValidHw) {
       const dayName = getDayOfWeek(log.date);
       const dateStr = log.date ? log.date.slice(5).replace('-', '.') : '';
-      return `${dateStr}(${dayName})\n${hw}`;
+      const header = carryOverMissed ? `${dateStr}(${dayName}) (N)` : `${dateStr}(${dayName})`;
+      collected.push(`${header}\n${hw}`);
+
+      if (carryOverMissed) {
+        missedCount += 1;
+      }
+
+      if (isMissedBring && missedCount < MAX_MISSED_CARRYOVER) {
+        carryOverMissed = true;
+        continue;
+      }
+      break;
+    }
+
+    if (isMissedBring && missedCount < MAX_MISSED_CARRYOVER) {
+      carryOverMissed = true;
     }
   }
-  return "";
+
+  return collected.join('\n\n');
 };
 
 // 6. 오늘의 세션 데이터 결정 및 이월 로직
