@@ -24,6 +24,7 @@ import TimetableSettings from '@/components/dashboard/settings/TimetableSettings
 import PdfLibraryView from '@/components/dashboard/PdfLibraryView';
 import DigitalMathLibraryView from '@/components/dashboard/DigitalMathLibraryView';
 import { DUPLICATE_LOGIN_ID_MESSAGE, normalizeTeacherLoginId } from '@/lib/teacherIdPolicy';
+import { applyHwEvalFieldsToTestResult } from '@/lib/sessionTestResult';
 import PackageSubNav from '@/components/dashboard/PackageSubNav';
 import StudentSupportView from '@/components/dashboard/StudentSupportView';
 import { isFeatureEnabled } from '@/lib/featureFlags';
@@ -583,7 +584,7 @@ const getFilteredBaseFields = (sessionData: any) => {
     if (dbKey === 'test_id') dbKey = 'test_status';
 
     // JSON 필드 및 파생 필드 제외 (메인에서 별도 처리)
-    if (['status', 'next_quiz_text', 'next_quiz_cut', 'next_quiz_trial', 'next_quiz_json', 'test_result', 'homework_to', 'test_completed', 'test_cut', 'mission', 'todo_achievement', 'test_score_type', 'test_total_count', 'hw_checked_today', 'hw_passed_today'].includes(dbKey)) return;
+    if (['status', 'next_quiz_text', 'next_quiz_cut', 'next_quiz_trial', 'next_quiz_json', 'test_result', 'homework_to', 'test_completed', 'test_cut', 'mission', 'todo_achievement', 'test_score_type', 'test_total_count', 'hw_checked_today', 'hw_passed_today', 'hw_eval', 'hw_grade'].includes(dbKey)) return;
 
     if (ALLOWED_COLUMNS.includes(dbKey)) {
       let val = (sessionData as any)[key];
@@ -606,15 +607,16 @@ const getFilteredBaseFields = (sessionData: any) => {
 const buildMergedTestResult = (existingJsonRaw: any, sessionData: any, fallbacks: {
   completed: any, mission: string, cut: string | number, achievement: number, sType: string, tTotal: number, hwCheckedToday: boolean, hwPassedToday: boolean
 }) => {
-  let existing = {};
+  let existing: Record<string, unknown> = {};
   try {
     if (existingJsonRaw) existing = (typeof existingJsonRaw === 'string' ? JSON.parse(existingJsonRaw) : existingJsonRaw);
   } catch (e) { console.error('Failed to parse existing test_result:', e); }
 
+  const mergedBase = applyHwEvalFieldsToTestResult(existing, sessionData as Record<string, unknown>);
   const isCompleted = ('test_completed' in sessionData) ? sessionData.test_completed : fallbacks.completed;
 
   return JSON.stringify({
-    ...existing,
+    ...mergedBase,
     completed: isCompleted === true ? true : (isCompleted === false ? false : null),
     cut: ('test_cut' in sessionData) ? sessionData.test_cut : fallbacks.cut,
     mission: ('mission' in sessionData) ? sessionData.mission : fallbacks.mission,

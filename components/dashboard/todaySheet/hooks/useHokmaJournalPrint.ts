@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Student } from '@/types/dashboard';
-import { withHwEval, parseSessionTestResult } from '@/lib/sessionTestResult';
+import { withHwEvalAndGrade, parseSessionTestResult } from '@/lib/sessionTestResult';
 
 export const JOURNAL_THEMES = {
   slateBlue: {
@@ -124,18 +124,21 @@ export function useHokmaJournalPrint({
 
   const handleToggleHwScore = async (studentId: string, dateKey: string, currentScore: string, targetCourse?: string) => {
     if (!dateKey || !studentId) return;
-    const scoreOrder = ['10점', '7점', '4점', '0점', '-'];
+    const scoreOrder = ['10점', '8점', '5점', '3점', '0점', 'N', '-'];
     const curIdx = scoreOrder.indexOf(currentScore);
     const nextScore = scoreOrder[(curIdx + 1) % scoreOrder.length];
     const overrideKey = `${studentId}_${dateKey}`;
     
-    // 💡 10점 -> 10, 7점 -> 7, 4점 -> 4, 0점 -> 0, '-' -> null (미입력)
+    // 💡 10/8/5/3/0점 -> 숫자 + gradeA~E, 'N' -> null + gradeF(숙제 미지참), '-' -> null + null(미표시)
     let nextHwEval: number | null = null;
-    if (nextScore === '10점') nextHwEval = 10;
-    else if (nextScore === '7점') nextHwEval = 7;
-    else if (nextScore === '4점') nextHwEval = 4;
-    else if (nextScore === '0점') nextHwEval = 0;
-    else if (nextScore === '-') nextHwEval = null;
+    let nextHwGrade: string | null = null;
+    if (nextScore === '10점') { nextHwEval = 10; nextHwGrade = 'gradeA'; }
+    else if (nextScore === '8점') { nextHwEval = 8; nextHwGrade = 'gradeB'; }
+    else if (nextScore === '5점') { nextHwEval = 5; nextHwGrade = 'gradeC'; }
+    else if (nextScore === '3점') { nextHwEval = 3; nextHwGrade = 'gradeD'; }
+    else if (nextScore === '0점') { nextHwEval = 0; nextHwGrade = 'gradeE'; }
+    else if (nextScore === 'N') { nextHwEval = null; nextHwGrade = 'gradeF'; }
+    else if (nextScore === '-') { nextHwEval = null; nextHwGrade = null; }
 
     const targetStudent = (selectedStudents || []).find(s => s.id === studentId) || (allStudents || []).find(s => s.id === studentId);
     if (!targetStudent) return;
@@ -160,7 +163,7 @@ export function useHokmaJournalPrint({
     }
 
     const previousTestResult = matchedLog.test_result;
-    const newTestResultStr = withHwEval(previousTestResult, nextHwEval);
+    const newTestResultStr = withHwEvalAndGrade(previousTestResult, nextHwEval, nextHwGrade);
 
     // 낙관적 UI 업데이트
     setHwOverrides(prev => ({

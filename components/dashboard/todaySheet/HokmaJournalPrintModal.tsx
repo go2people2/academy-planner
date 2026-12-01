@@ -6,7 +6,7 @@ import { X, Printer, Palette, Edit3, Users, Search, Filter } from 'lucide-react'
 import { Student, SessionLog } from '@/types/dashboard';
 import { supabase } from '@/lib/supabase';
 import { isValidHistoryLog } from '@/lib/studentDataEnricher';
-import { getHwEval } from '@/lib/sessionTestResult';
+import { getHwEval, getHwGrade } from '@/lib/sessionTestResult';
 import { useModalEsc } from '@/hooks/useModalEsc';
 
 interface HokmaJournalPrintModalProps {
@@ -934,11 +934,14 @@ export default function HokmaJournalPrintModal({
                 let hwScore = '';
                 const overrideKey = `${student.id}_${rawDateKey}`;
                 const parsedHwEval = getHwEval(log.test_result);
+                const parsedHwGrade = getHwGrade(log.test_result);
 
                 if (hwOverrides[overrideKey] !== undefined) {
                   hwScore = hwOverrides[overrideKey];
                 } else if (attStatus.includes('결석')) {
                   hwScore = '-';
+                } else if (parsedHwGrade === 'gradeF') {
+                  hwScore = 'N';
                 } else if (parsedHwEval !== undefined) {
                   // 💡 [SSOT] 과제확인 점수가 존재하면 0~10점 그대로 표시 (0점도 유효하게 표시)
                   hwScore = `${parsedHwEval}점`;
@@ -1160,7 +1163,7 @@ export default function HokmaJournalPrintModal({
                               className="hj-handwriting cursor-pointer hover:bg-amber-100/60 transition-colors select-none"
                               style={{ fontSize: '20px' }}
                               onClick={() => r.dateText && handleToggleHwScore(student.id, r.rawDateKey, r.hwScore, targetCourse)}
-                              title={r.dateText ? '클릭 시 숙제 점수 변경 (10점 -> 7점 -> 4점 -> 0점 -> -)' : ''}
+                              title={r.dateText ? '클릭 시 숙제 점수 변경 (10점 -> 8점 -> 5점 -> 3점 -> 0점 -> N -> -)' : ''}
                             >
                               {r.dateText ? r.hwScore : ''}
                             </td>

@@ -3,6 +3,7 @@ import { HomeworkItem, StudentStatus, Student, TextbookOption, SessionLog } from
 import { getDayOfWeek, parseBookCourseValue } from '@/lib/utils';
 import { ATTENDANCE_STATUS, normalizeAttendanceStatus } from '@/lib/sessionFieldMap';
 import { scheduleValueToMinutes, scheduleValueToTimeInput } from '@/lib/scheduleTime';
+import { HOMEWORK_GRADE_TO_SCORE } from '@/lib/sessionTestResult';
 
 interface UseTodaySheetRowLogicProps {
   student: Student;
@@ -675,7 +676,7 @@ export function useTodaySheetRowLogic({
       });
       setFormData((prev: any) => ({ ...prev, special_notes: updatedNotes }));
       if (notesRef.current) notesRef.current.value = updatedNotes;
-      handleSave('notes', updatedNotes);
+      handleSave({ special_notes: updatedNotes, hw_eval: null, hw_grade: null });
       setIsFeedbackOpen(false);
       return;
     }
@@ -689,7 +690,11 @@ export function useTodaySheetRowLogic({
 
     setFormData((prev: any) => ({ ...prev, special_notes: updatedNotes }));
     if (notesRef.current) notesRef.current.value = updatedNotes;
-    handleSave('notes', updatedNotes);
+    handleSave({
+      special_notes: updatedNotes,
+      hw_eval: HOMEWORK_GRADE_TO_SCORE[level],
+      hw_grade: level,
+    });
     setIsFeedbackOpen(false);
   };
 
