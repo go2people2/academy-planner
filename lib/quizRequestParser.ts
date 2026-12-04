@@ -26,6 +26,25 @@ export interface TextbookLike {
   bookcode?: string;
   title?: string;
   custom_title?: string;
+  has_hn?: boolean;
+}
+
+/**
+ * 오답노트(has_hn) 기준 퀴즈 생성 가능 교재 필터링.
+ * - masterTextbooks 중 일부라도 has_hn이 boolean으로 정의되어 있으면 has_hn === true인 교재만 반환
+ * - 어떤 교재에도 has_hn이 정의되어 있지 않으면(모두 undefined) 필터를 끄고 전체 교재 반환
+ */
+export function filterQuizEligibleTextbooks<T extends TextbookLike>(
+  masterTextbooks: T[]
+): { books: T[]; isFilteredByHn: boolean } {
+  const hasAnyHnFlag = masterTextbooks.some((b) => typeof b.has_hn === 'boolean');
+  if (!hasAnyHnFlag) {
+    return { books: masterTextbooks, isFilteredByHn: false };
+  }
+  return {
+    books: masterTextbooks.filter((b) => b.has_hn === true),
+    isFilteredByHn: true,
+  };
 }
 
 const DEFAULT_QUIZ_COUNT = 8;
@@ -153,17 +172,12 @@ function findTextbookMatch(
   return null;
 }
 
-/**
- * 세션의 homework_json / homework_text에서 퀴즈 생성 가능 여부를 판정한다.
- * - ready === true: 교재 1권 + 단일 페이지 구간이 명확 (1클릭 즉시 생성 가능)
- * - ready === false: 교재 누락, 페이지 누락, 복수 교재/복수 구간 등 (모달에서 보완)
- */
-export function parseQuizReadiness(params: {
-  homeworkJson?: Array<{ book_name?: string; range?: string }> | null;
-  homeworkText?: string | null;
-  masterTextbooks: TextbookLike[];
-}): QuizReadinessResult {
-  const { homeworkJson, homeworkText, masterTextbooks } = params;
+/** 숙제 데이터에서 주어진 교재 목록 기준으로 후보(교재+구간) 수집 */
+function collectCandidates(
+  homeworkJson: Array<{ book_name?: string; range?: string }> | null | undefined,
+  homeworkText: string | null | undefined,
+  textbooks: TextbookLike[]
+): ParsedQuizCandidate[] {
   const candidateMap = new Map<string, ParsedQuizCandidate>();
 
   const addCandidate = (bookcode: string, bookName: string, ranges: ParsedPageRange[]) => {
@@ -182,18 +196,16 @@ export function parseQuizReadiness(params: {
     });
   };
 
-  // 1) 구조화된 homework_json 우선 파싱
   if (Array.isArray(homeworkJson) && homeworkJson.length > 0) {
     for (const item of homeworkJson) {
       if (!item?.book_name) continue;
-      const matched = findTextbookMatch(item.book_name, masterTextbooks);
+      const matched = findTextbookMatch(item.book_name, textbooks);
       if (!matched) continue;
       const ranges = extractPageRangesFromText(item.range || '');
       addCandidate(matched.bookcode, matched.bookName, ranges);
     }
   }
 
-  // 2) json에서 못 찾았으면 homework_text 줄 단위 파싱 (최근 1번째 블록 우선)
   if (candidateMap.size === 0 && homeworkText && homeworkText.trim()) {
     const firstBlock = homeworkText.trim().split(/\n\s*\n/)[0] || '';
     const lines = firstBlock
@@ -202,7 +214,7 @@ export function parseQuizReadiness(params: {
       .filter((l) => l && !/^\d{2}\.\d{2}\([월화수목금토일]\)/.test(l));
 
     for (const line of lines) {
-      const matched = findTextbookMatch(line, masterTextbooks);
+      const matched = findTextbookMatch(line, textbooks);
       if (matched) {
         const rangePart = line
           .replace(new RegExp(matched.bookName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' ')
@@ -213,10 +225,35 @@ export function parseQuizReadiness(params: {
     }
   }
 
-  const candidates = Array.from(candidateMap.values());
+  return Array.from(candidateMap.values());
+}
+
+/**
+ * 세션의 homework_json / homework_text에서 퀴즈 생성 가능 여부를 판정한다.
+ * - ready === true: 오답노트 등록 교재 1권 + 단일 페이지 구간이 명확 (1클릭 즉시 생성 가능)
+ * - ready === false: 오답노트 미등록 교재, 교재/페이지 누락, 복수 교재/복수 구간 등 (모달에서 보완)
+ */
+export function parseQuizReadiness(params: {
+  homeworkJson?: Array<{ book_name?: string; range?: string }> | null;
+  homeworkText?: string | null;
+  masterTextbooks: TextbookLike[];
+}): QuizReadinessResult {
+  const { homeworkJson, homeworkText, masterTextbooks } = params;
+  const { books: eligibleBooks, isFilteredByHn } = filterQuizEligibleTextbooks(masterTextbooks);
+  const candidates = collectCandidates(homeworkJson, homeworkText, eligibleBooks);
   const textRanges = extractPageRangesFromText(homeworkText);
 
   if (candidates.length === 0) {
+    if (isFilteredByHn) {
+      const allMatched = collectCandidates(homeworkJson, homeworkText, masterTextbooks);
+      if (allMatched.length > 0) {
+        return {
+          ready: false,
+          reason: '오답노트 미등록 교재 (다른 교재 선택 필요)',
+          candidates: [],
+        };
+      }
+    }
     return {
       ready: false,
       reason: textRanges.length > 0 ? '교재 미인식 (교재 선택 필요)' : '교재 및 페이지 정보 필요',
@@ -227,7 +264,9 @@ export function parseQuizReadiness(params: {
   if (candidates.length > 1) {
     return {
       ready: false,
-      reason: `교재 ${candidates.length}권 중 선택 필요`,
+      reason: isFilteredByHn
+        ? `오답노트 교재 ${candidates.length}권 중 선택 필요`
+        : `교재 ${candidates.length}권 중 선택 필요`,
       bookcode: candidates[0].bookcode,
       bookName: candidates[0].bookName,
       startPage: candidates[0].ranges[0]?.startPage,

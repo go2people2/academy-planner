@@ -2,15 +2,18 @@
 
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Zap, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Zap, Loader2 } from 'lucide-react';
 import { useModalEsc } from '@/hooks/useModalEsc';
 import {
   parseQuizReadiness,
+  filterQuizEligibleTextbooks,
   getSavedQuizProblemCount,
   saveQuizProblemCount,
   TextbookLike,
 } from '@/lib/quizRequestParser';
 import { QuizRequestState, getCurrentTeacherId } from './hooks/useQuizRequest';
+import { QuizTextbookPicker } from './QuizTextbookPicker';
+import { QuizCandidateChips, QuizRequestStatusList } from './QuizCandidateChips';
 
 export interface QuizSourceOption {
   key: 'review' | 'completed' | 'assign' | 'history';
@@ -37,30 +40,6 @@ interface QuizRequestModalProps {
 
 const PRESET_COUNTS = [4, 6, 7, 8, 10];
 
-function partitionTextbooks(
-  masterTextbooks: TextbookLike[],
-  assignedBooks: string[] = []
-) {
-  const valid = masterTextbooks.filter((b) => b.bookcode);
-  const assignedLower = assignedBooks
-    .map((b) => b.replace(/\[[^\]]*\]/g, '').trim().toLowerCase())
-    .filter(Boolean);
-
-  const assigned: TextbookLike[] = [];
-  const others: TextbookLike[] = [];
-
-  for (const book of valid) {
-    const title = (book.custom_title || book.title || '').toLowerCase();
-    const code = (book.bookcode || '').toLowerCase();
-    const isAssigned = assignedLower.some(
-      (a) => a === code || (title && (a.includes(title) || title.includes(a)))
-    );
-    if (isAssigned) assigned.push(book);
-    else others.push(book);
-  }
-  return { assigned, others };
-}
-
 export function QuizRequestModal({
   isOpen,
   onClose,
@@ -69,9 +48,9 @@ export function QuizRequestModal({
 }: QuizRequestModalProps) {
   const { studentId, studentName, assignedBooks, sources, masterTextbooks, isLight } = context;
 
-  const { assigned, others } = useMemo(
-    () => partitionTextbooks(masterTextbooks, assignedBooks),
-    [masterTextbooks, assignedBooks]
+  const eligibleBooks = useMemo(
+    () => filterQuizEligibleTextbooks(masterTextbooks).books,
+    [masterTextbooks]
   );
 
   const initialSource = sources[0];
@@ -86,7 +65,7 @@ export function QuizRequestModal({
   );
 
   const [selectedSourceKey, setSelectedSourceKey] = useState<string>(initialSource?.key || 'review');
-  const [bookcode, setBookcode] = useState(initialReadiness.bookcode || assigned[0]?.bookcode || '');
+  const [bookcode, setBookcode] = useState(initialReadiness.bookcode || '');
   const [startPage, setStartPage] = useState(
     initialReadiness.startPage ? String(initialReadiness.startPage) : ''
   );
@@ -122,7 +101,7 @@ export function QuizRequestModal({
       homeworkText: nextSrc?.homeworkText,
       masterTextbooks,
     });
-    setBookcode(nextReadiness.bookcode || assigned[0]?.bookcode || '');
+    setBookcode(nextReadiness.bookcode || '');
     setStartPage(nextReadiness.startPage ? String(nextReadiness.startPage) : '');
     setEndPage(nextReadiness.endPage ? String(nextReadiness.endPage) : '');
   };
@@ -148,14 +127,20 @@ export function QuizRequestModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
-    await quizState.submitQuizRequest({
-      student_id: studentId,
-      student_name: studentName,
-      bookcode,
-      start_page: parsedStart,
-      end_page: parsedEnd,
-      problem_count: problemCount,
-    });
+    const matchedBook = eligibleBooks.find((b) => b.bookcode === bookcode);
+    const bookLabel = matchedBook?.custom_title || matchedBook?.title || bookcode;
+    const itemKey = `${bookcode}-${parsedStart}-${parsedEnd}`;
+    await quizState.submitQuizRequest(
+      {
+        student_id: studentId,
+        student_name: studentName,
+        bookcode,
+        start_page: parsedStart,
+        end_page: parsedEnd,
+        problem_count: problemCount,
+      },
+      { itemKey, itemLabel: `${bookLabel} p.${parsedStart}~${parsedEnd}` }
+    );
   };
 
   const bgModal = isLight
@@ -175,7 +160,7 @@ export function QuizRequestModal({
       }}
     >
       <div
-        className={`w-full max-w-md rounded-xl border shadow-2xl ${bgModal}`}
+        className={`w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border shadow-2xl ${bgModal}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className={`flex items-center justify-between px-4 py-3 border-b ${isLight ? 'border-gray-200' : 'border-white/10'}`}>
@@ -183,12 +168,7 @@ export function QuizRequestModal({
             <Zap size={16} className="text-emerald-500" />
             <h3 className="text-sm font-semibold">{studentName} 퀴즈 PDF 요청</h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded hover:bg-gray-500/15"
-            aria-label="닫기"
-          >
+          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-gray-500/15" aria-label="닫기">
             <X size={16} />
           </button>
         </div>
@@ -221,81 +201,24 @@ export function QuizRequestModal({
             </div>
           )}
 
-          {readiness.candidates.length > 0 && (
-            <div className="space-y-1">
-              <div className="text-[11px] font-medium text-gray-500">감지된 범위 (클릭하여 선택)</div>
-              <div className="flex flex-wrap gap-1.5">
-                {readiness.candidates.flatMap((c) =>
-                  c.ranges.length > 0
-                    ? c.ranges.map((r) => (
-                        <button
-                          key={`${c.bookcode}-${r.startPage}-${r.endPage}`}
-                          type="button"
-                          onClick={() => {
-                            setBookcode(c.bookcode);
-                            setStartPage(String(r.startPage));
-                            setEndPage(String(r.endPage));
-                          }}
-                          className={`px-2 py-1 rounded border text-[11px] ${
-                            bookcode === c.bookcode &&
-                            startPage === String(r.startPage) &&
-                            endPage === String(r.endPage)
-                              ? 'bg-emerald-500/15 border-emerald-500 text-emerald-600 font-semibold'
-                              : isLight
-                                ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
-                                : 'bg-gray-800 border-gray-700 text-gray-200 hover:bg-gray-700'
-                          }`}
-                        >
-                          {c.bookName} {r.label}
-                        </button>
-                      ))
-                    : [
-                        <button
-                          key={c.bookcode}
-                          type="button"
-                          onClick={() => setBookcode(c.bookcode)}
-                          className={`px-2 py-1 rounded border text-[11px] ${
-                            bookcode === c.bookcode
-                              ? 'bg-emerald-500/15 border-emerald-500 text-emerald-600 font-semibold'
-                              : isLight
-                                ? 'bg-white border-gray-300 text-gray-700'
-                                : 'bg-gray-800 border-gray-700 text-gray-200'
-                          }`}
-                        >
-                          {c.bookName}
-                        </button>,
-                      ]
-                )}
-              </div>
-            </div>
-          )}
+          <QuizCandidateChips
+            candidates={readiness.candidates}
+            selection={{ bookcode, startPage, endPage }}
+            itemStatuses={quizState.itemStatuses}
+            isLight={isLight}
+            onSelect={(nextCode, nextStart, nextEnd) => {
+              setBookcode(nextCode);
+              if (nextStart !== undefined) setStartPage(nextStart);
+              if (nextEnd !== undefined) setEndPage(nextEnd);
+            }}
+          />
 
-          <div className="space-y-1">
-            <label className="block text-[11px] font-medium">교재 선택</label>
-            <select
-              value={bookcode}
-              onChange={(e) => setBookcode(e.target.value)}
-              className={`w-full px-2.5 py-1.5 rounded-md border outline-none ${inputCls}`}
-            >
-              <option value="">-- 교재를 선택하세요 --</option>
-              {assigned.length > 0 && (
-                <optgroup label="학생 배정 교재">
-                  {assigned.map((b) => (
-                    <option key={`a-${b.bookcode}`} value={b.bookcode}>
-                      {b.custom_title || b.title || b.bookcode}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              <optgroup label="전체 교재">
-                {others.map((b) => (
-                  <option key={`o-${b.bookcode}`} value={b.bookcode}>
-                    {b.custom_title || b.title || b.bookcode}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </div>
+          <QuizTextbookPicker
+            masterTextbooks={masterTextbooks}
+            selectedBookcode={bookcode}
+            onSelectBookcode={setBookcode}
+            options={{ assignedBooks, isLight }}
+          />
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
@@ -359,24 +282,7 @@ export function QuizRequestModal({
             </div>
           </div>
 
-          {quizState.message && (
-            <div
-              className={`flex items-start gap-2 p-2.5 rounded-md text-[11px] border ${
-                quizState.status === 'completed'
-                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-600'
-                  : quizState.isBusy
-                    ? 'bg-blue-500/10 border-blue-500/40 text-blue-600'
-                    : 'bg-red-500/10 border-red-500/40 text-red-600'
-              }`}
-            >
-              {quizState.isBusy && <Loader2 size={14} className="animate-spin shrink-0 mt-0.5" />}
-              {quizState.status === 'completed' && <CheckCircle2 size={14} className="shrink-0 mt-0.5" />}
-              {!quizState.isBusy && quizState.status !== 'completed' && (
-                <AlertCircle size={14} className="shrink-0 mt-0.5" />
-              )}
-              <span>{quizState.message}</span>
-            </div>
-          )}
+          <QuizRequestStatusList items={Object.values(quizState.itemStatuses)} />
 
           <div className="flex justify-end gap-2 pt-1">
             <button
