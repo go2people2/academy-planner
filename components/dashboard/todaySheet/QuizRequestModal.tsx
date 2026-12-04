@@ -208,43 +208,56 @@ export function QuizRequestModal({
             isLight={isLight}
             onSelect={(nextCode, nextStart, nextEnd) => {
               setBookcode(nextCode);
-              if (nextStart !== undefined) setStartPage(nextStart);
-              if (nextEnd !== undefined) setEndPage(nextEnd);
+              setStartPage(nextStart ?? '');
+              setEndPage(nextEnd ?? '');
             }}
           />
 
           <QuizTextbookPicker
             masterTextbooks={masterTextbooks}
             selectedBookcode={bookcode}
-            onSelectBookcode={setBookcode}
+            onSelectBookcode={(nextCode) => {
+              if (nextCode !== bookcode) {
+                setBookcode(nextCode);
+                setStartPage('');
+                setEndPage('');
+              }
+            }}
             options={{ assignedBooks, isLight }}
           />
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="block text-[11px] font-medium">시작 페이지</label>
-              <input
-                type="number"
-                min={1}
-                max={2000}
-                value={startPage}
-                onChange={(e) => setStartPage(e.target.value)}
-                placeholder="예: 9"
-                className={`w-full px-2.5 py-1.5 rounded-md border outline-none ${inputCls}`}
-              />
+          <div className="space-y-1">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium">시작 페이지</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={startPage}
+                  onChange={(e) => setStartPage(e.target.value)}
+                  placeholder="예: 9"
+                  className={`w-full px-2.5 py-1.5 rounded-md border outline-none ${inputCls}`}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium">끝 페이지</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={endPage}
+                  onChange={(e) => setEndPage(e.target.value)}
+                  placeholder="예: 13"
+                  className={`w-full px-2.5 py-1.5 rounded-md border outline-none ${inputCls}`}
+                />
+              </div>
             </div>
-            <div className="space-y-1">
-              <label className="block text-[11px] font-medium">끝 페이지</label>
-              <input
-                type="number"
-                min={1}
-                max={2000}
-                value={endPage}
-                onChange={(e) => setEndPage(e.target.value)}
-                placeholder="예: 13"
-                className={`w-full px-2.5 py-1.5 rounded-md border outline-none ${inputCls}`}
-              />
-            </div>
+            {(!startPage.trim() || !endPage.trim()) && (
+              <p className={`text-[11px] ${isLight ? 'text-amber-600' : 'text-amber-400'}`}>
+                페이지를 입력해 주세요
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
