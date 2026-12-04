@@ -14,6 +14,7 @@ import { ATTENDANCE_STATUS } from '@/lib/sessionFieldMap';
 import { ScoreCell } from './cells/ScoreCell';
 import { SimpleTextCell } from './cells/SimpleTextCell';
 import { FeedbackKeyboardPopup } from './FeedbackKeyboardPopup';
+import { QuizRequestButton } from './QuizRequestButton';
 import TextbookSystem from '@/components/student/TextbookSystem';
 import { CellTextHighlighter } from './CellTextHighlighter';
 import { CellTooltip } from './CellTooltip';
@@ -1745,6 +1746,32 @@ export const TodaySheetCell = React.memo(function TodaySheetCell({
                   );
                 }
               })()}
+
+              <QuizRequestButton
+                student={student}
+                masterTextbooks={masterTextbooks}
+                options={{ isLight }}
+                sources={[
+                  {
+                    key: 'review',
+                    label: '과제확인',
+                    homeworkJson: student.lastSession?.homework_json,
+                    homeworkText: student.lastSession?.homework_text,
+                  },
+                  {
+                    key: 'completed',
+                    label: '수행진도',
+                    homeworkJson: formData?.completed_classwork_json,
+                    homeworkText: formData?.completed_classwork_text,
+                  },
+                  {
+                    key: 'assign',
+                    label: '오늘 내준 숙제',
+                    homeworkJson: formData?.homework_json,
+                    homeworkText: formData?.homework_text,
+                  },
+                ]}
+              />
 
               <div className="relative z-30">
                 <button

@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import TextbookSystem from '@/components/student/TextbookSystem';
 import { textbookUnitsCache } from './hooks/useTodaySheetHistory';
+import { QuizRequestButton } from './todaySheet/QuizRequestButton';
 
 interface HistoryRowsProps {
   student: Student;
@@ -429,7 +430,31 @@ export const HistoryRows = React.memo(function HistoryRows({ student, activeColu
               }
               if (col.id === 'classwork') return <td key={col.id} data-history-content="true" style={styles} onMouseDown={(e) => e.stopPropagation()} className={`py-3 px-4 ${borderClass} ${isLight ? 'text-gray-800' : 'text-gray-200'} font-normal text-[12px] whitespace-pre-wrap leading-[14px] text-left select-text cursor-text`}>{renderHighlightedHistoryText(log.classwork_text, isLight)}</td>;
               if (col.id === 'completed_classwork') return <td key={col.id} data-history-content="true" style={styles} onMouseDown={(e) => e.stopPropagation()} className={`py-3 px-4 ${borderClass} ${isLight ? 'text-blue-700 font-medium' : 'text-blue-300'} font-normal text-[12px] whitespace-pre-wrap leading-[14px] text-left select-text cursor-text`}>{renderHighlightedHistoryText(log.completed_classwork_text, isLight)}</td>;
-              if (col.id === 'assign') return <td key={col.id} data-history-content="true" style={styles} onMouseDown={(e) => e.stopPropagation()} className={`py-3 px-4 ${borderClass} ${isLight ? 'text-gray-800' : 'text-gray-200'} font-normal text-[12px] whitespace-pre-wrap leading-[14px] text-left select-text cursor-text`}>{renderHighlightedHistoryText(log.homework_text, isLight)}</td>;
+              if (col.id === 'assign') {
+                const hasHw = Boolean(log.homework_text?.trim() || (Array.isArray(log.homework_json) && log.homework_json.length > 0));
+                return (
+                  <td key={col.id} data-history-content="true" style={styles} onMouseDown={(e) => e.stopPropagation()} className={`py-3 px-4 ${borderClass} ${isLight ? 'text-gray-800' : 'text-gray-200'} font-normal text-[12px] whitespace-pre-wrap leading-[14px] text-left select-text cursor-text`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">{renderHighlightedHistoryText(log.homework_text, isLight)}</div>
+                      {hasHw && (
+                        <QuizRequestButton
+                          student={student}
+                          masterTextbooks={masterTextbooks}
+                          options={{ isLight, compact: true }}
+                          sources={[
+                            {
+                              key: 'history',
+                              label: `${log.session_date || '히스토리'} 숙제`,
+                              homeworkJson: log.homework_json,
+                              homeworkText: log.homework_text,
+                            },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  </td>
+                );
+              }
               if (col.id === 'mission') return <td key={col.id} data-history-content="true" style={styles} onMouseDown={(e) => e.stopPropagation()} className={`py-3 px-4 ${borderClass} ${isLight ? 'text-amber-700 font-medium' : 'text-amber-200/90'} font-normal text-[12px] whitespace-pre-wrap leading-[14px] text-left select-text cursor-text`}>{renderHighlightedHistoryText(log.mission, isLight)}</td>;
               if (col.id === 'next_quiz') return <td key={col.id} data-history-content="true" style={styles} onMouseDown={(e) => e.stopPropagation()} className={`py-3 px-3 ${borderClass} ${isLight ? 'text-gray-600' : 'text-gray-400'} italic text-[11px] whitespace-pre-wrap leading-tight text-left select-text cursor-text`}>{log.next_quiz_text}</td>;
               if (col.id === 'notes') return <td key={col.id} data-history-content="true" style={styles} onMouseDown={(e) => e.stopPropagation()} className={`py-3 px-3 ${borderClass} ${isLight ? 'text-amber-700/60' : 'text-amber-200/50'} italic text-[10px] truncate text-left select-text cursor-text`}>{log.special_notes}</td>;

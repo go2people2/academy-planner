@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   createQuizAdminClient,
+  reconcileStaleQuizRequests,
   sendQuizRequestBroadcast,
+  UUID_REGEX,
   validateQuizCreatePayload,
 } from '@/lib/server/quizRequestsHelper';
+import { QUIZ_DUPLICATE_GUARD_MS } from '@/lib/quizConstants';
 
 const supabaseAdmin = createQuizAdminClient();
 
@@ -31,6 +34,47 @@ async function authenticateActiveTeacher(req: NextRequest) {
   }
 
   return { ok: true as const, teacher };
+}
+
+/**
+ * GET /api/quiz-requests?id=<uuid>
+ * 선생님 로그인 세션으로 본인이 속한 학원의 퀴즈 요청 상태를 조회한다.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const auth = await authenticateActiveTeacher(req);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    }
+
+    const requestId = (req.nextUrl.searchParams.get('id') || '').trim();
+    if (!requestId || !UUID_REGEX.test(requestId)) {
+      return NextResponse.json({ success: false, error: '유효한 요청 ID(UUID)가 필요합니다.' }, { status: 400 });
+    }
+
+    await reconcileStaleQuizRequests(supabaseAdmin, auth.teacher.academy_id);
+
+    const { data, error } = await supabaseAdmin
+      .from('ams_quiz_requests')
+      .select('id, status, error_message, claimed_at, completed_at, created_at')
+      .eq('id', requestId)
+      .eq('academy_id', auth.teacher.academy_id)
+      .maybeSingle();
+
+    if (error) {
+      console.error('[quiz-requests] GET error:', error.code || 'unknown');
+      return NextResponse.json({ success: false, error: '요청 상태 조회 중 오류가 발생했습니다.' }, { status: 500 });
+    }
+
+    if (!data) {
+      return NextResponse.json({ success: false, error: '해당 퀴즈 요청을 찾을 수 없습니다.' }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true, request: data });
+  } catch (err) {
+    console.error('[quiz-requests] GET Fatal Exception:', err instanceof Error ? err.message : 'unknown');
+    return NextResponse.json({ success: false, error: '서버 내부 오류가 발생했습니다.' }, { status: 500 });
+  }
 }
 
 /**
@@ -98,6 +142,38 @@ export async function POST(req: NextRequest) {
       if (!resolvedStudentName && student.name) {
         resolvedStudentName = student.name;
       }
+    }
+
+    // 10초 이내 동일 범위 중복 연타 방지 가드
+    const duplicateCutoff = new Date(Date.now() - QUIZ_DUPLICATE_GUARD_MS).toISOString();
+    let dupQuery = supabaseAdmin
+      .from('ams_quiz_requests')
+      .select('id, status')
+      .eq('academy_id', academyId)
+      .eq('bookcode', input.bookcode)
+      .eq('start_page', input.startPage)
+      .eq('end_page', input.endPage)
+      .in('status', ['pending', 'processing'])
+      .gte('created_at', duplicateCutoff)
+      .limit(1);
+
+    if (input.studentId) {
+      dupQuery = dupQuery.eq('student_id', input.studentId);
+    } else if (resolvedStudentName) {
+      dupQuery = dupQuery.eq('student_name', resolvedStudentName);
+    }
+
+    const { data: recentDup } = await dupQuery.maybeSingle();
+    if (recentDup) {
+      return NextResponse.json(
+        {
+          success: false,
+          error_code: 'DUPLICATE_REQUEST',
+          error: '같은 범위의 퀴즈 요청이 이미 전송되었습니다. 잠시 후 다시 시도해 주세요.',
+          existing_request_id: recentDup.id,
+        },
+        { status: 409 }
+      );
     }
 
     const { data: created, error: insErr } = await supabaseAdmin
