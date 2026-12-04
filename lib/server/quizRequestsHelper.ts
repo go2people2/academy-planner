@@ -114,6 +114,10 @@ export async function sendQuizRequestBroadcast(
 /**
  * 호크마노트가 자기 학원의 Private Broadcast 채널만 구독할 수 있도록
  * SUPABASE_JWT_SECRET으로 15분 단기 HS256 JWT를 서명해 발급한다.
+ *
+ * ⚠️ [주의] Supabase 프로젝트에서 legacy HS256 shared secret이 revoke되면
+ * 이 함수가 발급하는 토큰은 Realtime에서 거부됩니다.
+ * ES256(ECC P-256) 전환 절차는 docs/QUIZ_REALTIME_JWT_NOTES.md를 참고하세요.
  */
 export function mintRealtimeBroadcastJwt(
   academyId: string,

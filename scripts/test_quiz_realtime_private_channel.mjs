@@ -44,27 +44,51 @@ function mintLocalHs256Jwt(jwtSecret, academyId, deviceId) {
   return `${header}.${payload}.${sig}`;
 }
 
-function trySubscribePrivate(supabase, topic, timeoutMs = 8000) {
+function trySubscribePrivate(supabase, topic, onBroadcast, timeoutMs = 8000) {
   return new Promise((resolve) => {
     let settled = false;
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
-        resolve({ status: 'TIMEOUT' });
+        resolve({ status: 'TIMEOUT', channel: null });
       }
     }, timeoutMs);
 
     const ch = supabase.channel(topic, { config: { private: true } });
-    ch.on('broadcast', { event: 'new_quiz_request' }, () => {});
+    ch.on('broadcast', { event: 'new_quiz_request' }, (msg) => {
+      if (onBroadcast) onBroadcast(msg);
+    });
     ch.subscribe((status, err) => {
       if (settled) return;
       if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'CLOSED' || status === 'TIMED_OUT') {
         settled = true;
         clearTimeout(timer);
-        resolve({ status, error: err?.message || null });
+        resolve({ status, error: err?.message || null, channel: ch });
       }
     });
   });
+}
+
+async function sendTestBroadcast(supabaseUrl, serviceKey, topic, requestId) {
+  const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+    },
+    body: JSON.stringify({
+      messages: [
+        {
+          topic,
+          event: 'new_quiz_request',
+          payload: { request_id: requestId },
+          private: true,
+        },
+      ],
+    }),
+  });
+  return { ok: res.ok, status: res.status };
 }
 
 async function main() {
@@ -118,13 +142,39 @@ async function main() {
   // 구독 전 반드시 단기 JWT로 Realtime 인증 설정
   await supabase.realtime.setAuth(jwt);
 
+  const expectedPingId = `dry-run-ping-${Date.now()}`;
+  let resolveSignal;
+  const signalPromise = new Promise((resolve) => {
+    resolveSignal = resolve;
+  });
+
   console.log(`[2] 자기 학원 채널 구독 테스트 (${ownChannel})...`);
-  const ownResult = await trySubscribePrivate(supabase, ownChannel);
-  console.log('    결과:', ownResult);
+  const ownResult = await trySubscribePrivate(supabase, ownChannel, (msg) => {
+    if (msg?.payload?.request_id === expectedPingId) {
+      resolveSignal(msg.payload);
+    }
+  });
+  console.log('    결과:', { status: ownResult.status, error: ownResult.error });
 
   console.log(`[3] 타 학원 채널 구독 차단 테스트 (${otherChannel})...`);
   const otherResult = await trySubscribePrivate(supabase, otherChannel);
-  console.log('    결과:', otherResult);
+  console.log('    결과:', { status: otherResult.status, error: otherResult.error });
+
+  let signalOk = false;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || envFile.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (ownResult.status === 'SUBSCRIBED' && serviceKey) {
+    console.log(`[4] Private Broadcast 신호 수신 테스트 (DB 쓰기 없음, id=${expectedPingId})...`);
+    const sent = await sendTestBroadcast(supabaseUrl, serviceKey, ownChannel, expectedPingId);
+    console.log('    발송 응답:', sent);
+    const received = await Promise.race([
+      signalPromise,
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    signalOk = Boolean(received && received.request_id === expectedPingId);
+    console.log('    수신 결과:', received || 'TIMEOUT');
+  } else if (ownResult.status === 'SUBSCRIBED') {
+    console.log('[4] SUPABASE_SERVICE_ROLE_KEY가 없어 Broadcast 수신 단계는 건너뜁니다.');
+  }
 
   await supabase.removeAllChannels();
 
@@ -134,8 +184,12 @@ async function main() {
   console.log('\n=== 검증 요약 (DB 쓰기 0건) ===');
   console.log(`- 자기 학원 채널 구독 허용: ${ownOk ? 'PASS' : 'FAIL'}`);
   console.log(`- 타 학원 채널 구독 차단:   ${otherBlocked ? 'PASS' : 'FAIL'}`);
+  if (serviceKey) {
+    console.log(`- Private Broadcast 수신:  ${signalOk ? 'PASS' : 'FAIL'}`);
+  }
 
-  process.exit(ownOk && otherBlocked ? 0 : 1);
+  const allPass = ownOk && otherBlocked && (!serviceKey || signalOk);
+  process.exit(allPass ? 0 : 1);
 }
 
 main().catch((err) => {
