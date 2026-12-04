@@ -84,3 +84,6 @@ BEGIN
   RETURN jsonb_build_object('requeued', v_requeued, 'expired', v_expired);
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.reconcile_stale_quiz_requests(UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reconcile_stale_quiz_requests(UUID) TO service_role;
