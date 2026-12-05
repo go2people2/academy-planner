@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
 
     const selectCols = 'academy_id, chapter_code, chapter_name, chapter_order, problems_v3';
 
-    // 1) 본인 학원 카탈로그 우선 조회
+    // 본인 학원 카탈로그만 격리 조회 (타 학원 데이터 간섭 방지)
     const { data: ownRows, error } = await supabaseAdmin
       .from('problem_catalog_v3')
       .select(selectCols)
@@ -76,24 +76,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: '카탈로그 조회 중 오류가 발생했습니다.' }, { status: 500 });
     }
 
-    let rows: CatalogRow[] = (ownRows || []) as CatalogRow[];
-
-    // 2) 본인 학원 행이 없으면 공용 카탈로그 폴백 (중복 방지를 위해 첫 academy_id 스코프만 사용)
-    if (rows.length === 0) {
-      const fallback = await supabaseAdmin
-        .from('problem_catalog_v3')
-        .select(selectCols)
-        .eq('bookcode', bookcode)
-        .order('chapter_order', { ascending: true });
-
-      if (fallback.error) {
-        console.error('[quiz-catalog] fallback error:', fallback.error.code || 'unknown');
-        return NextResponse.json({ success: false, error: '카탈로그 조회 중 오류가 발생했습니다.' }, { status: 500 });
-      }
-      const allFallback = (fallback.data || []) as CatalogRow[];
-      const firstScope = allFallback[0]?.academy_id ?? null;
-      rows = allFallback.filter((r) => (r.academy_id ?? null) === firstScope);
-    }
+    const rows: CatalogRow[] = (ownRows || []) as CatalogRow[];
 
     const chapters: CatalogChapterMeta[] = [];
     const problems: CatalogProblemMeta[] = [];

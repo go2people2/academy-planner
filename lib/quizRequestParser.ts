@@ -47,6 +47,32 @@ export function filterQuizEligibleTextbooks<T extends TextbookLike>(
 
 const DEFAULT_QUIZ_COUNT = 8;
 const QUIZ_COUNT_STORAGE_PREFIX = 'ams_quiz_default_count_';
+const QUIZ_ADD_TODAY_TEST_PREFIX = 'ams_quiz_add_today_test_';
+
+/** 선생님별 '오늘 테스트에 추가' 체크 상태 조회 */
+export function getSavedQuizAddToTodayTest(teacherId?: string | null): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const key = `${QUIZ_ADD_TODAY_TEST_PREFIX}${teacherId || 'default'}`;
+    return window.localStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** 선생님별 '오늘 테스트에 추가' 체크 상태 저장 */
+export function saveQuizAddToTodayTest(
+  teacherId: string | null | undefined,
+  enabled: boolean
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = `${QUIZ_ADD_TODAY_TEST_PREFIX}${teacherId || 'default'}`;
+    window.localStorage.setItem(key, enabled ? 'true' : 'false');
+  } catch {
+    // 무시
+  }
+}
 
 /** 선생님별 기본 문항 수 조회 (기본값 8, 1~30 범위) */
 export function getSavedQuizProblemCount(teacherId?: string | null): number {

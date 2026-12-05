@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Zap, AlertTriangle } from 'lucide-react';
 import { useModalEsc } from '@/hooks/useModalEsc';
@@ -8,6 +8,8 @@ import { QUIZ_BATCH_MAX_STUDENTS } from '@/lib/quizConstants';
 import {
   getSavedQuizProblemCount,
   saveQuizProblemCount,
+  getSavedQuizAddToTodayTest,
+  saveQuizAddToTodayTest,
   TextbookLike,
 } from '@/lib/quizRequestParser';
 import {
@@ -17,7 +19,8 @@ import {
   BatchQuizStudentLike,
   BatchQuizTargetPayload,
 } from '@/lib/quizBatchPlanner';
-import { QuizFiltersJson } from '@/lib/quizCatalogFilter';
+import { CatalogChapterMeta, QuizFiltersJson } from '@/lib/quizCatalogFilter';
+import { appendCompletedQuizToTodayTest } from '@/lib/quizTodayTestHelper';
 import { useBatchQuizRequest } from './hooks/useBatchQuizRequest';
 import { useQuizRequest, getCurrentTeacherId } from './hooks/useQuizRequest';
 import { BatchQuizRow } from './BatchQuizRow';
@@ -31,6 +34,7 @@ interface BatchQuizRequestModalProps {
   options: {
     masterTextbooks?: TextbookLike[];
     isLight?: boolean;
+    onBatchSave?: (updates: Array<{ studentId: string; newData: Record<string, unknown>; prevData: Record<string, unknown> }>) => Promise<unknown> | unknown;
   };
 }
 
@@ -64,9 +68,14 @@ export function BatchQuizRequestModal({
   const [problemCount, setProblemCount] = useState<number>(() =>
     getSavedQuizProblemCount(getCurrentTeacherId())
   );
+  const [addToTodayTest, setAddToTodayTest] = useState<boolean>(() =>
+    getSavedQuizAddToTodayTest(getCurrentTeacherId())
+  );
   const [overrides, setOverrides] = useState<OverrideMap>({});
   const [singleItem, setSingleItem] = useState<BatchQuizRowItem | null>(null);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
+  const chapterCacheRef = useRef<Map<string, CatalogChapterMeta[]>>(new Map());
+  const latestTestMapRef = useRef<Map<string, string>>(new Map());
 
   const batch = useBatchQuizRequest();
   const singleQuizState = useQuizRequest();
@@ -107,6 +116,28 @@ export function BatchQuizRequestModal({
     const clamped = Math.max(1, Math.min(30, next));
     setProblemCount(clamped);
     saveQuizProblemCount(getCurrentTeacherId(), clamped);
+  };
+
+  const handleToggleAddTodayTest = (checked: boolean) => {
+    setAddToTodayTest(checked);
+    saveQuizAddToTodayTest(getCurrentTeacherId(), checked);
+  };
+
+  const handleRunTargets = (targets: BatchQuizTargetPayload[]) => {
+    void batch.runBatch(targets, {
+      onItemCompleted: addToTodayTest
+        ? async (completedItem) => {
+            const matchedRow = rows.find((r) => r.rowKey === completedItem.rowKey);
+            await appendCompletedQuizToTodayTest({
+              item: completedItem,
+              row: matchedRow,
+              chapterCache: chapterCacheRef.current,
+              latestTestMap: latestTestMapRef.current,
+              onBatchSave: options.onBatchSave,
+            });
+          }
+        : undefined,
+    });
   };
 
   const handleToggleCheck = (rowKey: string) => {
@@ -232,26 +263,39 @@ export function BatchQuizRequestModal({
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
-            <label className="text-[11px] font-medium">공통 문항 수</label>
-            <input
-              type="number"
-              min={1}
-              max={30}
-              disabled={batch.isRunning}
-              value={problemCount}
-              onChange={(e) => {
-                const v = parseInt(e.target.value, 10);
-                if (Number.isInteger(v)) handleCountChange(v);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.currentTarget.blur();
-                }
-              }}
-              className={`w-16 px-2 py-1 text-center rounded border text-xs outline-none ${inputCls}`}
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label className="text-[11px] font-medium">공통 문항 수</label>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                disabled={batch.isRunning}
+                value={problemCount}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value, 10);
+                  if (Number.isInteger(v)) handleCountChange(v);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+                className={`w-16 px-2 py-1 text-center rounded border text-xs outline-none ${inputCls}`}
+              />
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-medium cursor-pointer select-none">
+              <input
+                type="checkbox"
+                disabled={batch.isRunning}
+                checked={addToTodayTest}
+                onChange={(e) => handleToggleAddTodayTest(e.target.checked)}
+                className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-40"
+              />
+              <span>오늘 테스트에 추가</span>
+            </label>
           </div>
         </div>
 
@@ -299,9 +343,9 @@ export function BatchQuizRequestModal({
           }}
           actions={{
             onCancelRemaining: batch.cancelRemaining,
-            onRetryFailed: () => void batch.runBatch(buildTargets(failedKeys)),
+            onRetryFailed: () => handleRunTargets(buildTargets(failedKeys)),
             onClose: handleRequestClose,
-            onRun: () => void batch.runBatch(selectedTargets),
+            onRun: () => handleRunTargets(selectedTargets),
           }}
         />
       </div>

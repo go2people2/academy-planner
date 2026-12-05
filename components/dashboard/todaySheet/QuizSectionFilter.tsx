@@ -91,7 +91,8 @@ export function QuizSectionFilter({
         )}
       </div>
 
-      {summary.sections.length > 0 && (
+      {summary.sections.length > 0 &&
+        !(summary.sections.length === 1 && summary.sections[0].name === '기타') && (
         <div className="flex flex-wrap gap-1.5">
           {summary.sections.map((sec) => {
             const isActive = !disabledSet.has(sec.name);

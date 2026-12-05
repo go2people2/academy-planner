@@ -7,7 +7,10 @@ interface QuizSummaryLineProps {
   bookLabel: string;
   pageRange: { start: string; end: string };
   problemCount: number;
-  isLight?: boolean;
+  options?: {
+    chapterNames?: string[];
+    isLight?: boolean;
+  };
 }
 
 export function QuizSummaryLine({
@@ -15,8 +18,11 @@ export function QuizSummaryLine({
   bookLabel,
   pageRange,
   problemCount,
-  isLight = false,
+  options,
 }: QuizSummaryLineProps) {
+  const isLight = options?.isLight ?? false;
+  const chapterNames = options?.chapterNames || [];
+
   const parsedStart = parseInt(pageRange.start, 10);
   const parsedEnd = parseInt(pageRange.end, 10);
   const hasBook = Boolean(bookLabel.trim());
@@ -33,6 +39,14 @@ export function QuizSummaryLine({
       ? '페이지 미입력'
       : '페이지 범위 확인';
 
+  const chapterSummary =
+    chapterNames.length === 1
+      ? chapterNames[0]
+      : chapterNames.length > 1
+        ? `${chapterNames[0]} 외 ${chapterNames.length - 1}개`
+        : '';
+  const chapterTooltip = chapterNames.join(' / ');
+
   const sepCls = isLight ? 'text-gray-300 mx-1.5' : 'text-gray-600 mx-1.5';
   const missingCls = isLight ? 'text-red-600 font-semibold' : 'text-red-400 font-semibold';
   const boxCls =
@@ -45,7 +59,7 @@ export function QuizSummaryLine({
         : 'bg-red-500/10 border-red-500/30 text-gray-100';
 
   return (
-    <div className={`rounded-lg border px-3.5 py-3 ${boxCls}`}>
+    <div className={`rounded-lg border px-3.5 py-3 space-y-1 ${boxCls}`}>
       <div className="text-[14px] font-semibold leading-snug flex flex-wrap items-center">
         <span>{studentName}</span>
         <span className={sepCls}>·</span>
@@ -57,6 +71,15 @@ export function QuizSummaryLine({
           {hasValidCount ? `${problemCount}문항` : '문항 수 미입력'}
         </span>
       </div>
+
+      {chapterSummary && (
+        <div
+          title={chapterTooltip}
+          className={`text-[11.5px] truncate ${isLight ? 'text-gray-600' : 'text-gray-300'}`}
+        >
+          단원: {chapterSummary}
+        </div>
+      )}
     </div>
   );
 }

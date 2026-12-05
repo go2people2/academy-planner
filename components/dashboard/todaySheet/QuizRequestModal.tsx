@@ -188,6 +188,17 @@ export function QuizRequestModal({
 
   const parsedStart = parseInt(startPage, 10);
   const parsedEnd = parseInt(endPage, 10);
+  const isValidPageNum =
+    Number.isInteger(parsedStart) &&
+    Number.isInteger(parsedEnd) &&
+    parsedStart >= 1 &&
+    parsedEnd >= parsedStart;
+  const matchedChapterNames = isValidPageNum
+    ? catalog.chapters
+        .filter((ch) => ch.start_page <= parsedEnd && ch.end_page >= parsedStart)
+        .map((ch) => ch.chapter_name)
+    : [];
+
   const isCatalogEmpty = catalog.hasRangeData && !catalog.isLoadingRange && poolSummary.remainingCount === 0;
   const canSubmit =
     Boolean(bookcode) &&
@@ -266,7 +277,7 @@ export function QuizRequestModal({
             bookLabel={bookLabel}
             pageRange={{ start: startPage, end: endPage }}
             problemCount={problemCount}
-            isLight={isLight}
+            options={{ chapterNames: matchedChapterNames, isLight }}
           />
 
           <QuizSectionFilter

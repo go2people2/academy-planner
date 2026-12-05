@@ -116,7 +116,7 @@ export function TodaySheetModals({
           isOpen={isBatchQuizOpen}
           onClose={() => setIsBatchQuizOpen(false)}
           students={batchQuizStudents || filteredStudents}
-          options={{ masterTextbooks, isLight }}
+          options={{ masterTextbooks, isLight, onBatchSave }}
         />
       )}
     </>

@@ -75,11 +75,16 @@ export function useBatchQuizRequest() {
   );
 
   const pollUntilDone = useCallback(
-    async (rowKey: string, requestId: string, token: string): Promise<void> => {
+    async (
+      item: BatchQuizTargetPayload,
+      requestId: string,
+      token: string,
+      onCompleted?: (completedItem: BatchQuizTargetPayload) => Promise<void> | void
+    ): Promise<void> => {
       const startedAt = Date.now();
       while (mountedRef.current) {
         if (Date.now() - startedAt >= QUIZ_POLL_TIMEOUT_MS) {
-          updateRow(rowKey, 'timeout', TIMEOUT_MSG);
+          updateRow(item.rowKey, 'timeout', TIMEOUT_MSG);
           return;
         }
         await delay(QUIZ_POLL_INTERVAL_MS);
@@ -89,19 +94,20 @@ export function useBatchQuizRequest() {
         if (!req) continue;
 
         if (req.status === 'completed') {
-          updateRow(rowKey, 'completed', '호크마노트에서 인쇄 중');
+          updateRow(item.rowKey, 'completed', '호크마노트에서 인쇄 중');
+          await onCompleted?.(item);
           return;
         }
         if (req.status === 'failed') {
-          updateRow(rowKey, 'failed', formatQuizFailureMessage(req.error_message));
+          updateRow(item.rowKey, 'failed', formatQuizFailureMessage(req.error_message));
           return;
         }
         if (req.status === 'expired') {
-          updateRow(rowKey, 'timeout', TIMEOUT_MSG);
+          updateRow(item.rowKey, 'timeout', TIMEOUT_MSG);
           return;
         }
         if (req.status === 'processing') {
-          updateRow(rowKey, 'processing', '생성중...');
+          updateRow(item.rowKey, 'processing', '생성중...');
         }
       }
     },
@@ -157,7 +163,12 @@ export function useBatchQuizRequest() {
   );
 
   const runBatch = useCallback(
-    async (targets: BatchQuizTargetPayload[]) => {
+    async (
+      targets: BatchQuizTargetPayload[],
+      runOptions?: {
+        onItemCompleted?: (completedItem: BatchQuizTargetPayload) => Promise<void> | void;
+      }
+    ) => {
       const { unique, skippedRowKeys } = dedupeBatchTargets(targets);
       if (unique.length === 0) return;
 
@@ -203,9 +214,9 @@ export function useBatchQuizRequest() {
 
         if (sent.id) {
           if (QUIZ_BATCH_DISPATCH_MODE === 'sequential_wait') {
-            await pollUntilDone(item.rowKey, sent.id, token);
+            await pollUntilDone(item, sent.id, token, runOptions?.onItemCompleted);
           } else {
-            bgPolls.push(pollUntilDone(item.rowKey, sent.id, token));
+            bgPolls.push(pollUntilDone(item, sent.id, token, runOptions?.onItemCompleted));
             if (i < unique.length - 1) {
               await delay(QUIZ_BATCH_DISPATCH_INTERVAL_MS);
             }

@@ -20,6 +20,8 @@ export interface BatchQuizStudentLike {
     homework_text?: string | null;
   } | null;
   todaySession?: {
+    test_id?: string | null;
+    test_status?: string | null;
     completed_classwork_json?: HomeworkJsonLike[] | null;
     completed_classwork_text?: string | null;
     homework_json?: HomeworkJsonLike[] | null;
@@ -144,4 +146,39 @@ export function dedupeBatchTargets(
     unique.push(t);
   }
   return { unique, skippedRowKeys };
+}
+
+/**
+ * 오늘 테스트(test_id) 기록용 표준 1줄 생성
+ * 형식: - 교재명 [단원][p.시작~끝] 퀴즈 : /문항수 ,, 소단원1, 소단원2
+ */
+export function formatQuizTodayTestLine(params: {
+  bookName: string;
+  chapterNames?: string[];
+  startPage: number;
+  endPage: number;
+  problemCount: number;
+  sectionNames?: string[];
+}): string {
+  const { bookName, chapterNames = [], startPage, endPage, problemCount, sectionNames = [] } = params;
+  const cleanChapters = chapterNames.map((c) => c.trim()).filter(Boolean);
+  const chapterPart =
+    cleanChapters.length === 1
+      ? `[${cleanChapters[0]}]`
+      : cleanChapters.length > 1
+        ? `[${cleanChapters[0]} 외 ${cleanChapters.length - 1}개]`
+        : '';
+  const cleanSections = sectionNames.map((s) => s.trim()).filter(Boolean);
+  const memoPart = cleanSections.length > 0 ? ` ,, ${cleanSections.join(', ')}` : '';
+  return `- ${bookName.trim()} ${chapterPart}[p.${startPage}~${endPage}] 퀴즈 : /${problemCount}${memoPart}`;
+}
+
+/** 기존 오늘 테스트 기록을 보존하며 맨 아래 줄에 새 퀴즈 줄 추가 (동일 줄 중복 방지) */
+export function appendTodayTestLine(existingText: string | null | undefined, newLine: string): string {
+  const trimmedNew = newLine.trim();
+  const base = (existingText || '').trimEnd();
+  if (!base) return trimmedNew;
+  const existingLines = base.split('\n').map((l) => l.trim());
+  if (existingLines.includes(trimmedNew)) return base;
+  return `${base}\n${trimmedNew}`;
 }
