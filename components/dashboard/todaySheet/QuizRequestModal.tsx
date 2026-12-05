@@ -9,6 +9,7 @@ import {
   filterQuizEligibleTextbooks,
   getSavedQuizProblemCount,
   saveQuizProblemCount,
+  HomeworkJsonLike,
   TextbookLike,
 } from '@/lib/quizRequestParser';
 import { QuizRequestState, getCurrentTeacherId } from './hooks/useQuizRequest';
@@ -20,7 +21,7 @@ import { QuizPageCountFields } from './QuizPageCountFields';
 export interface QuizSourceOption {
   key: 'review' | 'completed' | 'assign' | 'history';
   label: string;
-  homeworkJson?: Array<{ book_name?: string; range?: string }> | null;
+  homeworkJson?: HomeworkJsonLike[] | null;
   homeworkText?: string | null;
 }
 
@@ -95,10 +96,13 @@ export function QuizRequestModal({
   );
 
   const matchedBook = useMemo(
-    () => eligibleBooks.find((b) => b.bookcode === bookcode) || null,
-    [eligibleBooks, bookcode]
+    () =>
+      eligibleBooks.find((b) => b.bookcode === bookcode) ||
+      masterTextbooks.find((b) => b.bookcode === bookcode) ||
+      null,
+    [eligibleBooks, masterTextbooks, bookcode]
   );
-  const bookLabel = matchedBook?.custom_title || matchedBook?.title || bookcode;
+  const bookLabel = matchedBook?.custom_title || matchedBook?.title || '';
 
   const handleSourceSelect = (nextKey: string) => {
     setSelectedSourceKey(nextKey);

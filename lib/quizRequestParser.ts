@@ -1,5 +1,3 @@
-import { BOOKCODE_REGEX } from './quizConstants';
-
 export interface ParsedPageRange {
   startPage: number;
   endPage: number;
@@ -164,17 +162,19 @@ function findTextbookMatch(
     }
   }
 
-  // 3) raw 자체가 유효 bookcode 형식이면 그대로 허용
-  if (BOOKCODE_REGEX.test(cleaned)) {
-    return { bookcode: cleaned, bookName: cleaned };
-  }
-
   return null;
+}
+
+export interface HomeworkJsonLike {
+  book_name?: string;
+  range?: string;
+  start_page?: string;
+  end_page?: string;
 }
 
 /** 숙제 데이터에서 주어진 교재 목록 기준으로 후보(교재+구간) 수집 */
 function collectCandidates(
-  homeworkJson: Array<{ book_name?: string; range?: string }> | null | undefined,
+  homeworkJson: HomeworkJsonLike[] | null | undefined,
   homeworkText: string | null | undefined,
   textbooks: TextbookLike[]
 ): ParsedQuizCandidate[] {
@@ -201,7 +201,11 @@ function collectCandidates(
       if (!item?.book_name) continue;
       const matched = findTextbookMatch(item.book_name, textbooks);
       if (!matched) continue;
-      const ranges = extractPageRangesFromText(item.range || '');
+      const explicitRange =
+        item.start_page && item.end_page
+          ? `${item.start_page}~${item.end_page}`
+          : item.start_page || '';
+      const ranges = extractPageRangesFromText(item.range || explicitRange);
       addCandidate(matched.bookcode, matched.bookName, ranges);
     }
   }
@@ -234,7 +238,7 @@ function collectCandidates(
  * - ready === false: 오답노트 미등록 교재, 교재/페이지 누락, 복수 교재/복수 구간 등 (모달에서 보완)
  */
 export function parseQuizReadiness(params: {
-  homeworkJson?: Array<{ book_name?: string; range?: string }> | null;
+  homeworkJson?: HomeworkJsonLike[] | null;
   homeworkText?: string | null;
   masterTextbooks: TextbookLike[];
 }): QuizReadinessResult {
