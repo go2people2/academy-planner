@@ -50,7 +50,7 @@ export async function POST(
       .eq('id', id)
       .eq('academy_id', auth.academyId)
       .eq('status', 'pending')
-      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, status, claimed_by_device_id, claimed_at, created_at')
+      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, filters_json, status, claimed_by_device_id, claimed_at, created_at')
       .maybeSingle();
 
     if (updErr) {
@@ -65,7 +65,7 @@ export async function POST(
     // 선점 실패 시 현재 상태 확인 (같은 기기 재호출 200 멱등 vs 404 vs 409)
     const { data: existing } = await supabaseAdmin
       .from('ams_quiz_requests')
-      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, status, claimed_by_device_id, claimed_at, completed_at, created_at')
+      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, filters_json, status, claimed_by_device_id, claimed_at, completed_at, created_at')
       .eq('id', id)
       .eq('academy_id', auth.academyId)
       .maybeSingle();
