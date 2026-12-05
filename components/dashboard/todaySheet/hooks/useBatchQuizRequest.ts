@@ -30,6 +30,8 @@ export interface BatchRowProgress {
 
 const TIMEOUT_MSG =
   '호크마노트가 응답하지 않습니다. 호크마노트가 켜져 있는지 확인해 주세요.';
+const BATCH_TIMEOUT_ABORT_MSG =
+  '호크마노트가 응답하지 않아 남은 요청을 중단했습니다. 호크마노트가 켜져 있는지 확인한 뒤 [실패 건만 재요청]을 눌러 주세요.';
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -80,15 +82,15 @@ export function useBatchQuizRequest() {
       requestId: string,
       token: string,
       onCompleted?: (completedItem: BatchQuizTargetPayload) => Promise<void> | void
-    ): Promise<void> => {
+    ): Promise<BatchRowRunStatus> => {
       const startedAt = Date.now();
       while (mountedRef.current) {
         if (Date.now() - startedAt >= QUIZ_POLL_TIMEOUT_MS) {
           updateRow(item.rowKey, 'timeout', TIMEOUT_MSG);
-          return;
+          return 'timeout';
         }
         await delay(QUIZ_POLL_INTERVAL_MS);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) return 'cancelled';
 
         const req = await fetchSingleStatus(requestId, token);
         if (!req) continue;
@@ -96,20 +98,21 @@ export function useBatchQuizRequest() {
         if (req.status === 'completed') {
           updateRow(item.rowKey, 'completed', '호크마노트에서 인쇄 중');
           await onCompleted?.(item);
-          return;
+          return 'completed';
         }
         if (req.status === 'failed') {
           updateRow(item.rowKey, 'failed', formatQuizFailureMessage(req.error_message));
-          return;
+          return 'failed';
         }
         if (req.status === 'expired') {
           updateRow(item.rowKey, 'timeout', TIMEOUT_MSG);
-          return;
+          return 'timeout';
         }
         if (req.status === 'processing') {
           updateRow(item.rowKey, 'processing', '생성중...');
         }
       }
+      return 'cancelled';
     },
     [updateRow]
   );
@@ -193,7 +196,7 @@ export function useBatchQuizRequest() {
         return;
       }
 
-      const bgPolls: Promise<void>[] = [];
+      const bgPolls: Promise<BatchRowRunStatus>[] = [];
 
       for (let i = 0; i < unique.length; i++) {
         if (cancelledRef.current || !mountedRef.current) {
@@ -214,7 +217,21 @@ export function useBatchQuizRequest() {
 
         if (sent.id) {
           if (QUIZ_BATCH_DISPATCH_MODE === 'sequential_wait') {
-            await pollUntilDone(item, sent.id, token, runOptions?.onItemCompleted);
+            const finalStatus = await pollUntilDone(
+              item,
+              sent.id,
+              token,
+              runOptions?.onItemCompleted
+            );
+            if (finalStatus === 'timeout') {
+              if (i < unique.length - 1) {
+                setGlobalNotice(BATCH_TIMEOUT_ABORT_MSG);
+                for (let j = i + 1; j < unique.length; j++) {
+                  updateRow(unique[j].rowKey, 'cancelled', '중단됨');
+                }
+              }
+              break;
+            }
           } else {
             bgPolls.push(pollUntilDone(item, sent.id, token, runOptions?.onItemCompleted));
             if (i < unique.length - 1) {
