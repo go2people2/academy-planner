@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Zap, Loader2, Check, SlidersHorizontal, X } from 'lucide-react';
+import { Zap, Loader2, Check, X } from 'lucide-react';
 import {
   parseQuizReadiness,
   getSavedQuizProblemCount,
@@ -52,28 +52,7 @@ export function QuizRequestButton({
     [primarySource, masterTextbooks]
   );
 
-  const handlePrimaryClick = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (quizState.isBusy) return;
-
-    if (!readiness.ready || !readiness.bookcode || !readiness.startPage || !readiness.endPage) {
-      setIsModalOpen(true);
-      return;
-    }
-
-    const problemCount = getSavedQuizProblemCount(getCurrentTeacherId());
-    await quizState.submitQuizRequest({
-      student_id: realStudentId,
-      student_name: student.name,
-      bookcode: readiness.bookcode,
-      start_page: readiness.startPage,
-      end_page: readiness.endPage,
-      problem_count: problemCount,
-    });
-  };
-
   const handleOpenModal = (e: React.MouseEvent) => {
-    e.preventDefault();
     e.stopPropagation();
     setIsModalOpen(true);
   };
@@ -86,7 +65,7 @@ export function QuizRequestButton({
 
   const savedCount = getSavedQuizProblemCount(getCurrentTeacherId());
   const tooltip = readiness.ready
-    ? `${readiness.bookName} p.${readiness.startPage}~${readiness.endPage} (${savedCount}문항) — 클릭 시 즉시 요청 / 우클릭 설정`
+    ? `${readiness.bookName} p.${readiness.startPage}~${readiness.endPage} (${savedCount}문항) — 클릭하여 확인 후 요청`
     : `${readiness.reason || '범위 확인 필요'} — 클릭하여 보완 후 요청`;
 
   const btnTone = quizState.status === 'completed'
@@ -103,17 +82,15 @@ export function QuizRequestButton({
 
   return (
     <div
-      className="relative z-30 inline-flex items-center gap-0.5 shrink-0"
+      className="relative z-30 inline-flex items-center shrink-0"
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
       <button
         type="button"
-        disabled={quizState.isBusy}
-        onClick={handlePrimaryClick}
-        onContextMenu={handleOpenModal}
+        onClick={handleOpenModal}
         title={tooltip}
-        className={`inline-flex items-center gap-0.5 rounded border font-medium tracking-tight transition-colors disabled:opacity-60 ${
+        className={`inline-flex items-center gap-0.5 rounded border font-medium tracking-tight transition-colors ${
           compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[9.5px]'
         } ${btnTone}`}
       >
@@ -128,23 +105,6 @@ export function QuizRequestButton({
           {quizState.isBusy ? '생성중' : quizState.status === 'completed' ? '완료' : 'Quiz'}
         </span>
       </button>
-
-      {readiness.ready && (
-        <button
-          type="button"
-          onClick={handleOpenModal}
-          title="퀴즈 범위·문항 수 설정"
-          className={`inline-flex items-center justify-center rounded border transition-colors ${
-            compact ? 'w-4 h-4' : 'w-[18px] h-[18px]'
-          } ${
-            isLight
-              ? 'bg-white text-gray-500 border-gray-300 hover:bg-gray-100 hover:text-gray-700'
-              : 'bg-gray-800 text-gray-400 border-gray-600 hover:bg-gray-700 hover:text-gray-200'
-          }`}
-        >
-          <SlidersHorizontal size={9} />
-        </button>
-      )}
 
       {isErrorLike && quizState.message && !isModalOpen && (
         <div

@@ -167,7 +167,7 @@ export function useQuizRequest(): QuizRequestState {
 
         if (nextStatus === 'completed') {
           stopPolling();
-          updateBoth(itemKey, itemLabel, 'completed', '호크마노트에서 퀴즈 PDF가 생성되었습니다.');
+          updateBoth(itemKey, itemLabel, 'completed', '호크마노트에서 인쇄 중');
         } else if (nextStatus === 'failed') {
           stopPolling();
           updateBoth(
