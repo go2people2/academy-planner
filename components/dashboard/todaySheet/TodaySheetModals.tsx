@@ -6,6 +6,8 @@ import PrintPreviewModal from './PrintPreviewModal';
 import StudentReportCardPrintModal from './StudentReportCardPrintModal';
 import { TagBatchInputModal } from './TagBatchInputModal';
 import HokmaJournalPrintModal from './HokmaJournalPrintModal';
+import { BatchQuizRequestModal } from './BatchQuizRequestModal';
+import { BatchQuizStudentLike } from '@/lib/quizBatchPlanner';
 
 interface TodaySheetModalsProps {
   isPrintPreviewOpen: boolean;
@@ -16,6 +18,10 @@ interface TodaySheetModalsProps {
   setIsHokmaPrintOpen: (open: boolean) => void;
   isTagModalOpen: boolean;
   setIsTagModalOpen: (open: boolean) => void;
+  isBatchQuizOpen?: boolean;
+  setIsBatchQuizOpen?: (open: boolean) => void;
+  batchQuizStudents?: BatchQuizStudentLike[];
+  isLight?: boolean;
   filteredStudents: any[];
   selectedDate: string;
   academyInfo?: any;
@@ -36,6 +42,10 @@ export function TodaySheetModals({
   setIsHokmaPrintOpen,
   isTagModalOpen,
   setIsTagModalOpen,
+  isBatchQuizOpen = false,
+  setIsBatchQuizOpen,
+  batchQuizStudents,
+  isLight = false,
   filteredStudents,
   selectedDate,
   academyInfo,
@@ -97,6 +107,16 @@ export function TodaySheetModals({
             await onBatchSave?.(batchData);
             setIsTagModalOpen(false);
           }}
+        />
+      )}
+
+      {/* 5. 일괄 퀴즈 PDF 요청 모달 */}
+      {isBatchQuizOpen && setIsBatchQuizOpen && (
+        <BatchQuizRequestModal
+          isOpen={isBatchQuizOpen}
+          onClose={() => setIsBatchQuizOpen(false)}
+          students={batchQuizStudents || filteredStudents}
+          options={{ masterTextbooks, isLight }}
         />
       )}
     </>

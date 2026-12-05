@@ -526,6 +526,7 @@ export default function TodaySheet({
   const [isHokmaPrintOpen, setIsHokmaPrintOpen] = useState(false); // 💡 호크마 일지 인쇄 모달 상태 추가
   const checklistRef = React.useRef<any>(null); // 💡 체크리스트 ref 추가
   const [isTagBatchMode, setIsTagBatchMode] = useState(false); // 💡 태그별 일괄입력 모달 상태 추가
+  const [isBatchQuizOpen, setIsBatchQuizOpen] = useState(false); // 💡 일괄 퀴즈 PDF 요청 모달 상태
 
   const [hideAbsent, setHideAbsent] = useState<'all' | 'absent' | 'attend'>(() => {
     if (typeof window !== 'undefined') {
@@ -1364,7 +1365,7 @@ export default function TodaySheet({
   }, [updateEditingCell]);
   const toggleHistory = useCallback((studentId: string) => { setExpandedHistory(prev => ({ ...prev, [studentId]: prev[studentId] ? 0 : 3 })); }, []);
 
-  const isAnyModalOpen = isPrintPreviewOpen || isCardPrintOpen || isHokmaPrintOpen || isTagBatchMode || snapshotModalState.isOpen || isExportOpen;
+  const isAnyModalOpen = isPrintPreviewOpen || isCardPrintOpen || isHokmaPrintOpen || isTagBatchMode || isBatchQuizOpen || snapshotModalState.isOpen || isExportOpen;
 
   const handleSetSwitch = useCallback((setId: string) => {
     // 💡 [핵심] 현재 편집 중인 셀이 있다면 draft flush를 먼저 실행하여 formData와 DB에 안전하게 반영
@@ -1688,6 +1689,16 @@ export default function TodaySheet({
               >
                 <Wand2 size={12} />
                 태그입력
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsBatchQuizOpen(true)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-[10px] font-black transition-all ml-1 shadow-sm border ${isLight ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white' : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-600 hover:text-white'}`}
+                title={selectedIds.length > 0 ? `선택한 ${selectedIds.length}명 일괄 퀴즈 요청 모달 열기` : '현재 화면 학생 일괄 퀴즈 요청 모달 열기'}
+              >
+                <Zap size={12} />
+                {selectedIds.length > 0 ? `일괄 퀴즈 (${selectedIds.length})` : '일괄 퀴즈'}
               </button>
 
               <button
@@ -2152,6 +2163,14 @@ export default function TodaySheet({
         setIsHokmaPrintOpen={setIsHokmaPrintOpen}
         isTagModalOpen={isTagBatchMode}
         setIsTagModalOpen={setIsTagBatchMode}
+        isBatchQuizOpen={isBatchQuizOpen}
+        setIsBatchQuizOpen={setIsBatchQuizOpen}
+        batchQuizStudents={
+          selectedIds.length > 0
+            ? filteredStudents.filter((s: any) => selectedIds.some((id: any) => String(id) === String(s.id)))
+            : filteredStudents
+        }
+        isLight={isLight}
         filteredStudents={filteredStudents}
         selectedDate={selectedDate}
         academyInfo={academyInfo}
