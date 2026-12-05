@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
 
     const { data, error } = await supabaseAdmin
       .from('ams_quiz_requests')
-      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, status, error_message, claimed_by_device_id, claimed_at, completed_at, created_at')
+      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, filters_json, status, error_message, claimed_by_device_id, claimed_at, completed_at, created_at')
       .eq('academy_id', auth.academyId)
       .eq('status', rawStatus)
       .order('created_at', { ascending: true })
