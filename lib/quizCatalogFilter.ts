@@ -3,6 +3,14 @@ export interface CatalogProblemMeta {
   section_name: string;
 }
 
+export interface CatalogChapterMeta {
+  chapter_code: string;
+  chapter_name: string;
+  start_page: number;
+  end_page: number;
+  problem_count: number;
+}
+
 export interface ExcludedPageRange {
   start_page: number;
   end_page: number;

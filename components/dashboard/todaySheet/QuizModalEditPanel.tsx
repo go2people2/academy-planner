@@ -2,10 +2,12 @@
 
 import React from 'react';
 import { ParsedQuizCandidate, TextbookLike } from '@/lib/quizRequestParser';
+import { CatalogChapterMeta } from '@/lib/quizCatalogFilter';
 import { QuizRequestItemStatus } from './hooks/useQuizRequest';
 import { QuizTextbookPicker } from './QuizTextbookPicker';
 import { QuizCandidateChips } from './QuizCandidateChips';
 import { QuizPageCountFields, ExcludedRangeDraft } from './QuizPageCountFields';
+import { QuizChapterPicker } from './QuizChapterPicker';
 import { QuizSourceOption } from './QuizRequestModal';
 
 interface QuizModalEditPanelProps {
@@ -16,6 +18,8 @@ interface QuizModalEditPanelProps {
     candidates: ParsedQuizCandidate[];
     masterTextbooks: TextbookLike[];
     assignedBooks?: string[];
+    chapters: CatalogChapterMeta[];
+    isLoadingChapters: boolean;
     itemStatuses: Record<string, QuizRequestItemStatus>;
     isLight?: boolean;
   };
@@ -30,6 +34,7 @@ interface QuizModalEditPanelProps {
     onSelectSource: (key: string) => void;
     onSelectCandidate: (bookcode: string, startPage?: string, endPage?: string) => void;
     onSelectBookcode: (bookcode: string) => void;
+    onSelectChapterRange: (startPage: string, endPage: string) => void;
     onStartPageChange: (v: string) => void;
     onEndPageChange: (v: string) => void;
     onProblemCountChange: (count: number) => void;
@@ -45,6 +50,8 @@ export function QuizModalEditPanel({ data, form, actions }: QuizModalEditPanelPr
     candidates,
     masterTextbooks,
     assignedBooks,
+    chapters,
+    isLoadingChapters,
     itemStatuses,
     isLight = false,
   } = data;
@@ -92,6 +99,19 @@ export function QuizModalEditPanel({ data, form, actions }: QuizModalEditPanelPr
         onSelectBookcode={actions.onSelectBookcode}
         options={{ assignedBooks, isLight }}
       />
+
+      {form.bookcode && (
+        <QuizChapterPicker
+          key={form.bookcode}
+          chapters={chapters}
+          onSelectRange={actions.onSelectChapterRange}
+          options={{
+            isLoading: isLoadingChapters,
+            hasPages: Boolean(form.startPage.trim() && form.endPage.trim()),
+            isLight,
+          }}
+        />
+      )}
 
       <QuizPageCountFields
         values={{

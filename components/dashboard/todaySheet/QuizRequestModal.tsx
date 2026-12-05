@@ -177,7 +177,7 @@ export function QuizRequestModal({
 
   const parsedStart = parseInt(startPage, 10);
   const parsedEnd = parseInt(endPage, 10);
-  const isCatalogEmpty = catalog.hasCatalog && !catalog.isLoading && poolSummary.remainingCount === 0;
+  const isCatalogEmpty = catalog.hasRangeData && !catalog.isLoadingRange && poolSummary.remainingCount === 0;
   const canSubmit =
     Boolean(bookcode) &&
     Number.isInteger(parsedStart) &&
@@ -250,8 +250,8 @@ export function QuizRequestModal({
             disabledSections={disabledSections}
             onToggleSection={handleToggleSection}
             options={{
-              isLoading: catalog.isLoading,
-              hasCatalog: catalog.hasCatalog,
+              isLoading: catalog.isLoadingRange,
+              hasCatalog: catalog.hasRangeData,
               problemCount,
               onResetSections: () => setDisabledSections([]),
               isLight,
@@ -303,6 +303,8 @@ export function QuizRequestModal({
                 candidates: readiness.candidates,
                 masterTextbooks,
                 assignedBooks,
+                chapters: catalog.chapters,
+                isLoadingChapters: catalog.isLoadingChapters,
                 itemStatuses: quizState.itemStatuses,
                 isLight,
               }}
@@ -322,6 +324,11 @@ export function QuizRequestModal({
                     setEndPage('');
                     resetRangeFilters();
                   }
+                },
+                onSelectChapterRange: (nextStart, nextEnd) => {
+                  setStartPage(nextStart);
+                  setEndPage(nextEnd);
+                  resetRangeFilters();
                 },
                 onStartPageChange: setStartPage,
                 onEndPageChange: setEndPage,

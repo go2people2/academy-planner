@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
-import { CatalogProblemMeta } from '@/lib/quizCatalogFilter';
+import { CatalogChapterMeta, CatalogProblemMeta } from '@/lib/quizCatalogFilter';
 
 interface CatalogFetchResult {
   queryKey: string;
+  bookcode: string;
   hasCatalog: boolean;
+  chapters: CatalogChapterMeta[];
   problems: CatalogProblemMeta[];
 }
 
@@ -24,11 +26,16 @@ export function useQuizCatalog(
     parsedStart >= 1 &&
     parsedEnd >= parsedStart;
 
-  const queryKey = isValidRange ? `${bookcode}:${parsedStart}-${parsedEnd}` : '';
+  const queryKey = bookcode
+    ? isValidRange
+      ? `${bookcode}:${parsedStart}-${parsedEnd}`
+      : `${bookcode}:chapters`
+    : '';
+
   const [result, setResult] = useState<CatalogFetchResult | null>(null);
 
   useEffect(() => {
-    if (!queryKey) return;
+    if (!queryKey || !bookcode) return;
 
     let cancelled = false;
     const controller = new AbortController();
@@ -39,11 +46,12 @@ export function useQuizCatalog(
         const token = data?.session?.access_token;
         if (!token || cancelled) return;
 
-        const qs = new URLSearchParams({
-          bookcode,
-          start_page: String(parsedStart),
-          end_page: String(parsedEnd),
-        });
+        const qs = new URLSearchParams({ bookcode });
+        if (isValidRange) {
+          qs.set('start_page', String(parsedStart));
+          qs.set('end_page', String(parsedEnd));
+        }
+
         const res = await fetch(`/api/quiz-requests/catalog?${qs.toString()}`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
@@ -53,7 +61,9 @@ export function useQuizCatalog(
         if (cancelled) return;
         setResult({
           queryKey,
+          bookcode,
           hasCatalog: Boolean(json?.hasCatalog),
+          chapters: Array.isArray(json?.chapters) ? json.chapters : [],
           problems: Array.isArray(json?.problems) ? json.problems : [],
         });
       } catch {
@@ -66,14 +76,17 @@ export function useQuizCatalog(
       cancelled = true;
       controller.abort();
     };
-  }, [queryKey, bookcode, parsedStart, parsedEnd]);
+  }, [queryKey, bookcode, isValidRange, parsedStart, parsedEnd]);
 
-  const isCurrent = Boolean(queryKey && result?.queryKey === queryKey);
-  const isLoading = Boolean(queryKey && !isCurrent);
+  const isSameBook = Boolean(bookcode && result?.bookcode === bookcode);
+  const isExactRange = Boolean(isValidRange && result?.queryKey === queryKey);
 
   return {
-    isLoading,
-    hasCatalog: isCurrent ? Boolean(result?.hasCatalog) : false,
-    problems: isCurrent ? result?.problems || [] : [],
+    isLoadingChapters: Boolean(bookcode && !isSameBook),
+    isLoadingRange: Boolean(isValidRange && !isExactRange),
+    hasCatalog: isSameBook ? Boolean(result?.hasCatalog) : false,
+    hasRangeData: isExactRange && Boolean(result?.hasCatalog),
+    chapters: isSameBook ? result?.chapters || [] : [],
+    problems: isExactRange ? result?.problems || [] : [],
   };
 }
