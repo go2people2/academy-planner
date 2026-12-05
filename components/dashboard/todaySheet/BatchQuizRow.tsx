@@ -99,7 +99,7 @@ export function BatchQuizRow({ item, state, actions }: BatchQuizRowProps) {
 
         <div className="flex items-center gap-1.5 shrink-0">
           {renderProgressBadge(progress)}
-          {!isSelectable && !item.isDuplicate && (
+          {!item.isDuplicate && (!isSelectable || Boolean(override)) && (
             <button
               type="button"
               disabled={disabled}
@@ -111,7 +111,7 @@ export function BatchQuizRow({ item, state, actions }: BatchQuizRowProps) {
               }`}
             >
               <Wrench size={10} />
-              <span>보완</span>
+              <span>{override ? '수정' : '보완'}</span>
             </button>
           )}
         </div>

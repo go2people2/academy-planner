@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Zap, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, Zap, Loader2, ChevronDown, ChevronUp, Check } from 'lucide-react';
 import { useModalEsc } from '@/hooks/useModalEsc';
 import {
   parseQuizReadiness,
@@ -16,6 +16,7 @@ import {
   computeQuizPoolSummary,
   buildQuizFiltersJson,
   ExcludedPageRange,
+  QuizFiltersJson,
 } from '@/lib/quizCatalogFilter';
 import { QuizRequestState, getCurrentTeacherId } from './hooks/useQuizRequest';
 import { useQuizCatalog } from './hooks/useQuizCatalog';
@@ -32,6 +33,14 @@ export interface QuizSourceOption {
   homeworkText?: string | null;
 }
 
+export interface QuizApplyOverridePayload {
+  bookcode: string;
+  bookName: string;
+  startPage: number;
+  endPage: number;
+  filtersJson: QuizFiltersJson | null;
+}
+
 export interface QuizModalContext {
   studentId: string;
   studentName: string;
@@ -39,6 +48,7 @@ export interface QuizModalContext {
   sources: QuizSourceOption[];
   masterTextbooks: TextbookLike[];
   isLight?: boolean;
+  onApplyOverride?: (applied: QuizApplyOverridePayload) => void;
 }
 
 interface QuizRequestModalProps {
@@ -66,7 +76,8 @@ export function QuizRequestModal({
   context,
   quizState,
 }: QuizRequestModalProps) {
-  const { studentId, studentName, assignedBooks, sources, masterTextbooks, isLight } = context;
+  const { studentId, studentName, assignedBooks, sources, masterTextbooks, isLight, onApplyOverride } = context;
+  const isOverrideMode = Boolean(onApplyOverride);
 
   const eligibleBooks = useMemo(
     () => filterQuizEligibleTextbooks(masterTextbooks).books,
@@ -194,6 +205,19 @@ export function QuizRequestModal({
       disabledSections,
       excludedRanges: validExcludedRanges,
     });
+
+    if (onApplyOverride) {
+      onApplyOverride({
+        bookcode,
+        bookName: bookLabel || bookcode,
+        startPage: parsedStart,
+        endPage: parsedEnd,
+        filtersJson,
+      });
+      onClose();
+      return;
+    }
+
     const itemKey = `${bookcode}-${parsedStart}-${parsedEnd}`;
     await quizState.submitQuizRequest(
       {
@@ -229,7 +253,7 @@ export function QuizRequestModal({
         <div className={`flex items-center justify-between px-4 py-3 border-b ${isLight ? 'border-gray-200' : 'border-white/10'}`}>
           <div className="flex items-center gap-2">
             <Zap size={16} className="text-emerald-500" />
-            <h3 className="text-sm font-semibold">퀴즈 PDF 요청</h3>
+            <h3 className="text-sm font-semibold">{isOverrideMode ? '퀴즈 범위 보완' : '퀴즈 PDF 요청'}</h3>
           </div>
           <button type="button" onClick={onClose} className="p-1 rounded hover:bg-gray-500/15" aria-label="닫기">
             <X size={16} />
@@ -288,8 +312,14 @@ export function QuizRequestModal({
                 onClick={handleRequestClick}
                 className="px-3.5 py-1.5 rounded-md bg-emerald-600 text-white font-medium hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
               >
-                {quizState.isBusy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
-                퀴즈 PDF 요청
+                {isOverrideMode ? (
+                  <Check size={13} />
+                ) : quizState.isBusy ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Zap size={13} />
+                )}
+                {isOverrideMode ? '보완 확정' : '퀴즈 PDF 요청'}
               </button>
             </div>
           </div>

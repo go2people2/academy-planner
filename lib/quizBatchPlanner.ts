@@ -4,6 +4,7 @@ import {
   ParsedQuizCandidate,
   TextbookLike,
 } from './quizRequestParser';
+import { QuizFiltersJson } from './quizCatalogFilter';
 import { extractRealStudentId } from './rowIdentity';
 
 export type BatchQuizSourceKey = 'review' | 'completed' | 'assign';
@@ -51,6 +52,7 @@ export interface BatchQuizTargetPayload {
   startPage: number;
   endPage: number;
   problemCount: number;
+  filtersJson?: QuizFiltersJson | null;
 }
 
 function getSourceData(student: BatchQuizStudentLike, sourceKey: BatchQuizSourceKey) {

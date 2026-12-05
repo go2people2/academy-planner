@@ -128,6 +128,7 @@ export function useBatchQuizRequest() {
             start_page: item.startPage,
             end_page: item.endPage,
             problem_count: item.problemCount,
+            filters_json: item.filtersJson ?? null,
           }),
         });
         const data = await res.json().catch(() => ({}));

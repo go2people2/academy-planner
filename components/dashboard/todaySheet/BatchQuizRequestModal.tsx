@@ -17,6 +17,7 @@ import {
   BatchQuizStudentLike,
   BatchQuizTargetPayload,
 } from '@/lib/quizBatchPlanner';
+import { QuizFiltersJson } from '@/lib/quizCatalogFilter';
 import { useBatchQuizRequest } from './hooks/useBatchQuizRequest';
 import { useQuizRequest, getCurrentTeacherId } from './hooks/useQuizRequest';
 import { BatchQuizRow } from './BatchQuizRow';
@@ -41,7 +42,13 @@ const SOURCE_TABS: Array<{ key: BatchQuizSourceKey; label: string }> = [
 
 type OverrideMap = Record<
   string,
-  { bookcode: string; bookName: string; startPage: number; endPage: number }
+  {
+    bookcode: string;
+    bookName: string;
+    startPage: number;
+    endPage: number;
+    filtersJson?: QuizFiltersJson | null;
+  }
 >;
 
 export function BatchQuizRequestModal({
@@ -136,6 +143,7 @@ export function BatchQuizRequestModal({
         startPage,
         endPage,
         problemCount,
+        filtersJson: ov?.filtersJson ?? null,
       });
     }
     return list;
@@ -308,6 +316,12 @@ export function BatchQuizRequestModal({
             assignedBooks: singleItem.student.assigned_books,
             masterTextbooks,
             isLight,
+            onApplyOverride: (applied) => {
+              setOverrides((prev) => ({ ...prev, [singleItem.rowKey]: applied }));
+              setCheckedKeys((prev) =>
+                prev.includes(singleItem.rowKey) ? prev : [...prev, singleItem.rowKey]
+              );
+            },
             sources: [
               {
                 key: 'review',
