@@ -104,6 +104,11 @@ export async function sendQuizRequestBroadcast(
       }),
     });
 
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      console.error('[quiz-requests] Broadcast HTTP error:', res.status, errBody.slice(0, 200));
+    }
+
     return { sent: res.ok, status: res.status };
   } catch (err) {
     console.error('[quiz-requests] Broadcast dispatch failed:', err instanceof Error ? err.message : 'unknown');
