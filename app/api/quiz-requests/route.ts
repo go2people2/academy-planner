@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
 
     const { data, error } = await supabaseAdmin
       .from('ams_quiz_requests')
-      .select('id, status, error_message, claimed_at, completed_at, created_at')
+      .select('id, status, error_message, filters_json, claimed_at, completed_at, created_at')
       .eq('id', requestId)
       .eq('academy_id', auth.teacher.academy_id)
       .maybeSingle();
@@ -189,10 +189,11 @@ export async function POST(req: NextRequest) {
           start_page: input.startPage,
           end_page: input.endPage,
           problem_count: input.problemCount,
+          filters_json: input.filtersJson,
           status: 'pending',
         },
       ])
-      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, status, created_at')
+      .select('id, academy_id, student_id, student_name, bookcode, book_name, start_page, end_page, problem_count, filters_json, status, created_at')
       .single();
 
     if (insErr || !created) {

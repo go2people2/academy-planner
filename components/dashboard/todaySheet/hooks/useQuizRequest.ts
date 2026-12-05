@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { QUIZ_POLL_INTERVAL_MS, QUIZ_POLL_TIMEOUT_MS } from '@/lib/quizConstants';
+import { QuizFiltersJson } from '@/lib/quizCatalogFilter';
 
 export type QuizRequestUiStatus =
   | 'idle'
@@ -22,6 +23,7 @@ export interface QuizSubmitPayload {
   start_page: number;
   end_page: number;
   problem_count: number;
+  filters_json?: QuizFiltersJson | null;
 }
 
 export interface QuizRequestItemStatus {

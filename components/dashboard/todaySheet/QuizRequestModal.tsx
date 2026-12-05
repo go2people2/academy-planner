@@ -12,11 +12,18 @@ import {
   HomeworkJsonLike,
   TextbookLike,
 } from '@/lib/quizRequestParser';
+import {
+  computeQuizPoolSummary,
+  buildQuizFiltersJson,
+  ExcludedPageRange,
+} from '@/lib/quizCatalogFilter';
 import { QuizRequestState, getCurrentTeacherId } from './hooks/useQuizRequest';
-import { QuizTextbookPicker } from './QuizTextbookPicker';
-import { QuizCandidateChips, QuizRequestStatusList } from './QuizCandidateChips';
+import { useQuizCatalog } from './hooks/useQuizCatalog';
+import { QuizRequestStatusList } from './QuizCandidateChips';
 import { QuizSummaryLine } from './QuizSummaryLine';
-import { QuizPageCountFields } from './QuizPageCountFields';
+import { QuizSectionFilter } from './QuizSectionFilter';
+import { ExcludedRangeDraft } from './QuizPageCountFields';
+import { QuizModalEditPanel } from './QuizModalEditPanel';
 
 export interface QuizSourceOption {
   key: 'review' | 'completed' | 'assign' | 'history';
@@ -39,6 +46,18 @@ interface QuizRequestModalProps {
   onClose: () => void;
   context: QuizModalContext;
   quizState: QuizRequestState;
+}
+
+function toValidExcludedRanges(drafts: ExcludedRangeDraft[]): ExcludedPageRange[] {
+  const result: ExcludedPageRange[] = [];
+  for (const d of drafts) {
+    const s = parseInt(d.start, 10);
+    const e = parseInt(d.end, 10);
+    if (Number.isInteger(s) && Number.isInteger(e) && s >= 1 && e >= s) {
+      result.push({ start_page: s, end_page: e });
+    }
+  }
+  return result;
 }
 
 export function QuizRequestModal({
@@ -77,6 +96,8 @@ export function QuizRequestModal({
     getSavedQuizProblemCount(getCurrentTeacherId())
   );
   const [isEditOpen, setIsEditOpen] = useState<boolean>(() => !initialReadiness.ready);
+  const [disabledSections, setDisabledSections] = useState<string[]>([]);
+  const [excludedRanges, setExcludedRanges] = useState<ExcludedRangeDraft[]>([]);
 
   useModalEsc({ isOpen, onClose, isSaving: quizState.isBusy });
 
@@ -104,6 +125,28 @@ export function QuizRequestModal({
   );
   const bookLabel = matchedBook?.custom_title || matchedBook?.title || '';
 
+  const catalog = useQuizCatalog(bookcode, startPage, endPage);
+  const validExcludedRanges = useMemo(
+    () => toValidExcludedRanges(excludedRanges),
+    [excludedRanges]
+  );
+
+  const poolSummary = useMemo(
+    () =>
+      computeQuizPoolSummary({
+        problems: catalog.problems,
+        excludedRanges: validExcludedRanges,
+        disabledSections,
+        problemCount,
+      }),
+    [catalog.problems, validExcludedRanges, disabledSections, problemCount]
+  );
+
+  const resetRangeFilters = () => {
+    setDisabledSections([]);
+    setExcludedRanges([]);
+  };
+
   const handleSourceSelect = (nextKey: string) => {
     setSelectedSourceKey(nextKey);
     const nextSrc = sources.find((s) => s.key === nextKey);
@@ -115,6 +158,7 @@ export function QuizRequestModal({
     setBookcode(nextReadiness.bookcode || '');
     setStartPage(nextReadiness.startPage ? String(nextReadiness.startPage) : '');
     setEndPage(nextReadiness.endPage ? String(nextReadiness.endPage) : '');
+    resetRangeFilters();
   };
 
   if (!isOpen || typeof document === 'undefined') return null;
@@ -125,18 +169,31 @@ export function QuizRequestModal({
     saveQuizProblemCount(getCurrentTeacherId(), clamped);
   };
 
+  const handleToggleSection = (name: string) => {
+    setDisabledSections((prev) =>
+      prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name]
+    );
+  };
+
   const parsedStart = parseInt(startPage, 10);
   const parsedEnd = parseInt(endPage, 10);
+  const isCatalogEmpty = catalog.hasCatalog && !catalog.isLoading && poolSummary.remainingCount === 0;
   const canSubmit =
     Boolean(bookcode) &&
     Number.isInteger(parsedStart) &&
     Number.isInteger(parsedEnd) &&
     parsedStart >= 1 &&
     parsedEnd >= parsedStart &&
+    !isCatalogEmpty &&
     !quizState.isBusy;
 
   const handleRequestClick = async () => {
     if (!canSubmit) return;
+    const filtersJson = buildQuizFiltersJson({
+      allSectionNames: poolSummary.sections.map((s) => s.name),
+      disabledSections,
+      excludedRanges: validExcludedRanges,
+    });
     const itemKey = `${bookcode}-${parsedStart}-${parsedEnd}`;
     await quizState.submitQuizRequest(
       {
@@ -146,8 +203,9 @@ export function QuizRequestModal({
         start_page: parsedStart,
         end_page: parsedEnd,
         problem_count: problemCount,
+        filters_json: filtersJson,
       },
-      { itemKey, itemLabel: `${bookLabel} p.${parsedStart}~${parsedEnd}` }
+      { itemKey, itemLabel: `${bookLabel || bookcode} p.${parsedStart}~${parsedEnd}` }
     );
   };
 
@@ -178,13 +236,26 @@ export function QuizRequestModal({
           </button>
         </div>
 
-        <div className="p-4 space-y-3.5 text-xs">
+        <div className="p-4 space-y-3 text-xs">
           <QuizSummaryLine
             studentName={studentName}
             bookLabel={bookLabel}
             pageRange={{ start: startPage, end: endPage }}
             problemCount={problemCount}
             isLight={isLight}
+          />
+
+          <QuizSectionFilter
+            summary={poolSummary}
+            disabledSections={disabledSections}
+            onToggleSection={handleToggleSection}
+            options={{
+              isLoading: catalog.isLoading,
+              hasCatalog: catalog.hasCatalog,
+              problemCount,
+              onResetSections: () => setDisabledSections([]),
+              isLight,
+            }}
           />
 
           <QuizRequestStatusList items={Object.values(quizState.itemStatuses)} />
@@ -224,69 +295,40 @@ export function QuizRequestModal({
           </div>
 
           {isEditOpen && (
-            <div className={`pt-3 space-y-3.5 border-t ${isLight ? 'border-gray-200' : 'border-white/10'}`}>
-              {sources.length > 1 && (
-                <div className="flex gap-1.5">
-                  {sources.map((src) => (
-                    <button
-                      key={src.key}
-                      type="button"
-                      onClick={() => handleSourceSelect(src.key)}
-                      className={`flex-1 py-1.5 px-2 rounded-md border font-medium transition-colors ${
-                        selectedSourceKey === src.key
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : isLight
-                            ? 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
-                            : 'bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700'
-                      }`}
-                    >
-                      {src.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {activeSource?.homeworkText && (
-                <div className={`p-2 rounded-md text-[11px] whitespace-pre-wrap max-h-20 overflow-y-auto border ${isLight ? 'bg-gray-50 border-gray-200 text-gray-600' : 'bg-gray-900/70 border-gray-800 text-gray-300'}`}>
-                  {activeSource.homeworkText}
-                </div>
-              )}
-
-              <QuizCandidateChips
-                candidates={readiness.candidates}
-                selection={{ bookcode, startPage, endPage }}
-                itemStatuses={quizState.itemStatuses}
-                isLight={isLight}
-                onSelect={(nextCode, nextStart, nextEnd) => {
+            <QuizModalEditPanel
+              data={{
+                sources,
+                selectedSourceKey,
+                activeHomeworkText: activeSource?.homeworkText,
+                candidates: readiness.candidates,
+                masterTextbooks,
+                assignedBooks,
+                itemStatuses: quizState.itemStatuses,
+                isLight,
+              }}
+              form={{ bookcode, startPage, endPage, problemCount, excludedRanges }}
+              actions={{
+                onSelectSource: handleSourceSelect,
+                onSelectCandidate: (nextCode, nextStart, nextEnd) => {
                   setBookcode(nextCode);
                   setStartPage(nextStart ?? '');
                   setEndPage(nextEnd ?? '');
-                }}
-              />
-
-              <QuizTextbookPicker
-                masterTextbooks={masterTextbooks}
-                selectedBookcode={bookcode}
-                onSelectBookcode={(nextCode) => {
+                  resetRangeFilters();
+                },
+                onSelectBookcode: (nextCode) => {
                   if (nextCode !== bookcode) {
                     setBookcode(nextCode);
                     setStartPage('');
                     setEndPage('');
+                    resetRangeFilters();
                   }
-                }}
-                options={{ assignedBooks, isLight }}
-              />
-
-              <QuizPageCountFields
-                values={{ startPage, endPage, problemCount }}
-                handlers={{
-                  onStartPageChange: setStartPage,
-                  onEndPageChange: setEndPage,
-                  onProblemCountChange: handleCountChange,
-                }}
-                isLight={isLight}
-              />
-            </div>
+                },
+                onStartPageChange: setStartPage,
+                onEndPageChange: setEndPage,
+                onProblemCountChange: handleCountChange,
+                onExcludedRangesChange: setExcludedRanges,
+              }}
+            />
           )}
         </div>
       </div>

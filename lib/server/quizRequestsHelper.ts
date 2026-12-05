@@ -153,6 +153,8 @@ export function mintRealtimeBroadcastJwt(
   };
 }
 
+import { QuizFiltersJson } from '@/lib/quizCatalogFilter';
+
 /** 선생님 요청 생성 payload 유효성 검증 */
 export interface ValidatedQuizCreateInput {
   studentId: string | null;
@@ -162,6 +164,53 @@ export interface ValidatedQuizCreateInput {
   startPage: number;
   endPage: number;
   problemCount: number;
+  filtersJson: QuizFiltersJson | null;
+}
+
+function validateFiltersJson(
+  raw: unknown,
+  startPage: number,
+  endPage: number
+): { ok: true; value: QuizFiltersJson | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'filters_json 형식이 올바르지 않습니다.' };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const normalized: QuizFiltersJson = {};
+
+  if (obj.section_names !== undefined && obj.section_names !== null) {
+    if (!Array.isArray(obj.section_names)) {
+      return { ok: false, error: 'section_names는 문자열 배열이어야 합니다.' };
+    }
+    const clean = obj.section_names
+      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      .map((s) => s.trim());
+    if (clean.length > 0) normalized.section_names = Array.from(new Set(clean));
+  }
+
+  if (obj.excluded_ranges !== undefined && obj.excluded_ranges !== null) {
+    if (!Array.isArray(obj.excluded_ranges)) {
+      return { ok: false, error: 'excluded_ranges는 배열이어야 합니다.' };
+    }
+    const cleanRanges = [];
+    for (const r of obj.excluded_ranges) {
+      if (!r || typeof r !== 'object') continue;
+      const rs = Number((r as Record<string, unknown>).start_page);
+      const re = Number((r as Record<string, unknown>).end_page);
+      if (!Number.isInteger(rs) || !Number.isInteger(re) || rs < 1 || re < rs || rs > endPage || re < startPage) {
+        return { ok: false, error: '제외 페이지 범위가 올바르지 않습니다.' };
+      }
+      cleanRanges.push({ start_page: rs, end_page: re });
+    }
+    if (cleanRanges.length > 0) normalized.excluded_ranges = cleanRanges;
+  }
+
+  if (!normalized.section_names && !normalized.excluded_ranges) {
+    return { ok: true, value: null };
+  }
+  return { ok: true, value: normalized };
 }
 
 export function validateQuizCreatePayload(
@@ -193,6 +242,11 @@ export function validateQuizCreatePayload(
   const studentName = typeof body.student_name === 'string' ? body.student_name.trim() || null : null;
   const bookName = typeof body.book_name === 'string' ? body.book_name.trim() || null : null;
 
+  const validatedFilters = validateFiltersJson(body.filters_json, startPage, endPage);
+  if (!validatedFilters.ok) {
+    return { ok: false, error: validatedFilters.error };
+  }
+
   return {
     ok: true,
     data: {
@@ -203,6 +257,7 @@ export function validateQuizCreatePayload(
       startPage,
       endPage,
       problemCount,
+      filtersJson: validatedFilters.value,
     },
   };
 }
