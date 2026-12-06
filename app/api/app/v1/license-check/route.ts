@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import { buildSignedLicenseResponse, formatUtcIsoSeconds } from '@/lib/server/hokmaLicenseService';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -67,27 +68,34 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // 2. 모듈 사용 권한 상태 검증
+    // 2. 모듈 라이선스 상태 조회 및 서명 토큰 발급 (만료/정지 상태도 HTTP 200 반환)
     const { data: mod } = await supabaseAdmin
       .from('academy_modules')
-      .select('status, grace_until')
+      .select('status, license_status, license_expires_at, grace_period_days')
       .eq('academy_id', academy_id)
       .eq('module_code', 'hokmanote')
       .maybeSingle();
 
-    const moduleStatus = mod?.status || 'active';
+    const nowMs = Date.now();
+    const licenseInfo = buildSignedLicenseResponse({
+      academyId: academy_id,
+      deviceId: device_id,
+      modRow: mod,
+      nowMs,
+    });
 
     // 3. 마지막 접속 시각 (last_seen_at) 갱신
     await supabaseAdmin
       .from('academy_devices')
-      .update({ last_seen_at: new Date().toISOString() })
+      .update({ last_seen_at: new Date(nowMs).toISOString() })
       .eq('id', device_id);
 
     return NextResponse.json({
       success: true,
-      status: moduleStatus,
-      grace_period_days: 14,
-      server_time: new Date().toISOString(),
+      status: licenseInfo.status,
+      grace_period_days: licenseInfo.grace_period_days,
+      server_time: formatUtcIsoSeconds(new Date(nowMs)),
+      license: licenseInfo,
     });
   } catch (err: any) {
     console.error('License check exception:', err);

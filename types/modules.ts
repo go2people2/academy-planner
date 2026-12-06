@@ -1,5 +1,7 @@
 export type ModuleCode = 'ams' | 'hokmanote';
 
+export type LicenseStatus = 'trial' | 'active' | 'expired' | 'suspended';
+
 export type ModuleStatus = 
   | 'inactive'      // 미사용
   | 'trial'         // 체험 사용
@@ -35,6 +37,9 @@ export interface AcademyModule {
   academy_id: string;
   module_code: ModuleCode;
   status: ModuleStatus;
+  license_status?: LicenseStatus;
+  license_expires_at?: string | null;
+  grace_period_days?: number;
   plan_code?: string;
   max_devices: number;
   trial_ends_at?: string | null;
@@ -95,6 +100,12 @@ export interface AcademyModuleOverview {
   ams_status: ModuleStatus;
   hokmanote_status: ModuleStatus;
   hokmanote_max_devices: number;
+  hokmanote_license?: {
+    status: LicenseStatus;
+    stored_status: LicenseStatus;
+    expires_at: string | null;
+    grace_period_days: number;
+  };
   active_device_count: number;
   registered_devices: AcademyDevice[];
   is_legacy_installation: boolean; // 기존 .env 설치본 여부

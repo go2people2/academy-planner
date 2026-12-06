@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { normalizeHokmaActivationCode } from '@/lib/server/hokmaCodeCrypto';
+import { buildSignedLicenseResponse } from '@/lib/server/hokmaLicenseService';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -156,7 +157,7 @@ export async function POST(req: NextRequest) {
         .eq('module_code', vCode.module_code)
         .maybeSingle();
 
-      if (!vMod || ['inactive', 'suspended'].includes(vMod.status)) {
+      if (!vMod || ['inactive', 'suspended'].includes(vMod.status) || vMod.license_status === 'suspended') {
         return NextResponse.json({ success: false, error: '해당 학원의 모듈 이용 권한이 활성화되지 않았습니다.' }, { status: 403 });
       }
 
@@ -239,14 +240,29 @@ export async function POST(req: NextRequest) {
     recordSuccess(clientIp, ipRateLimits);
     recordSuccess(device_uuid, deviceRateLimits);
 
-    // 5. 성공 응답 생성 (HokmaNote 표준 academy_config 규격)
+    // 5. 성공 응답 생성 (HokmaNote 표준 academy_config 규격 + Ed25519 서명 라이선스 토큰)
+    const { data: modLicenseRow } = await supabaseAdmin
+      .from('academy_modules')
+      .select('status, license_status, license_expires_at, grace_period_days')
+      .eq('academy_id', rpcResult.academy_id)
+      .eq('module_code', 'hokmanote')
+      .maybeSingle();
+
+    const licenseInfo = buildSignedLicenseResponse({
+      academyId: rpcResult.academy_id,
+      deviceId: rpcResult.device_id,
+      modRow: modLicenseRow,
+    });
+
     const accessToken = generateDeviceToken({
       device_id: rpcResult.device_id,
       academy_id: rpcResult.academy_id,
       slug: rpcResult.slug,
     });
 
-    const offlineCacheUntil = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+    const offlineCacheUntil = new Date(
+      Date.now() + licenseInfo.grace_period_days * 24 * 60 * 60 * 1000
+    ).toISOString();
 
     return NextResponse.json({
       success: true,
@@ -258,9 +274,11 @@ export async function POST(req: NextRequest) {
         access_token: accessToken,
         refresh_token: rawRefreshToken, // ⚠️ 클라이언트에 1회 전달 (원문은 DB에 저장되지 않음)
         license: {
-          status: 'active',
-          grace_period_days: 14,
+          status: licenseInfo.status,
+          expires_at: licenseInfo.expires_at,
+          grace_period_days: licenseInfo.grace_period_days,
           offline_cache_until: offlineCacheUntil,
+          signed_token: licenseInfo.signed_token,
         },
       },
     });

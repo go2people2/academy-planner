@@ -185,25 +185,55 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                         )}
                       </td>
 
-                      {/* HokmaNote 상태 */}
+                      {/* HokmaNote 상태 및 원격 라이선스 */}
                       <td className="py-3.5 px-3">
-                        {ac.hokmanote_status === 'active' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
-                            <CheckCircle2 size={10} /> 사용 중
-                          </span>
-                        ) : ac.hokmanote_status === 'pending_setup' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-bold">
-                            <Clock size={10} /> 설치 대기
-                          </span>
-                        ) : ac.hokmanote_status === 'trial' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[10px] font-bold">
-                            체험 중
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-gray-500/10 text-gray-500 border border-white/5 text-[10px] font-bold">
-                            미사용
-                          </span>
-                        )}
+                        <div className="space-y-1">
+                          {ac.hokmanote_status === 'active' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
+                              <CheckCircle2 size={10} /> 사용 중
+                            </span>
+                          ) : ac.hokmanote_status === 'pending_setup' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-bold">
+                              <Clock size={10} /> 설치 대기
+                            </span>
+                          ) : ac.hokmanote_status === 'trial' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[10px] font-bold">
+                              체험 중
+                            </span>
+                          ) : ac.hokmanote_status === 'suspended' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-red-500/10 text-red-400 border border-red-500/20 text-[10px] font-bold">
+                              이용 정지
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-gray-500/10 text-gray-500 border border-white/5 text-[10px] font-bold">
+                              미사용
+                            </span>
+                          )}
+                          {ac.hokmanote_status !== 'inactive' && ac.hokmanote_license && (
+                            <div className="text-[10px] font-mono text-gray-400">
+                              {ac.hokmanote_license.status === 'trial' && (
+                                <span className="text-purple-300">
+                                  체험판 · ~{ac.hokmanote_license.expires_at?.slice(0, 10) || '-'}
+                                </span>
+                              )}
+                              {ac.hokmanote_license.status === 'active' && (
+                                <span className="text-emerald-300/80">
+                                  정식 · {ac.hokmanote_license.expires_at ? `~${ac.hokmanote_license.expires_at.slice(0, 10)}` : '무기한'}
+                                </span>
+                              )}
+                              {ac.hokmanote_license.status === 'expired' && (
+                                <span className="text-red-400 font-bold">
+                                  라이선스 만료
+                                </span>
+                              )}
+                              {ac.hokmanote_license.status === 'suspended' && (
+                                <span className="text-red-400">
+                                  라이선스 정지
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* Mac 기기 등록 현황 */}

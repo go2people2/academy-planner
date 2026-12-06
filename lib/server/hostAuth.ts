@@ -101,12 +101,12 @@ export async function verifyHostRequest(
   // 2. 오답노트 모듈 이용 권한 검증 (ams는 inactive여도 허용)
   const { data: mod } = await supabaseAdmin
     .from('academy_modules')
-    .select('status')
+    .select('status, license_status')
     .eq('academy_id', academy_id)
     .eq('module_code', 'hokmanote')
     .maybeSingle();
 
-  if (mod && ['inactive', 'suspended'].includes(mod.status)) {
+  if (mod && (['inactive', 'suspended'].includes(mod.status) || mod.license_status === 'suspended')) {
     return {
       ok: false,
       status: 403,

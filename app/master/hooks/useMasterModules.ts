@@ -2,7 +2,8 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
-import { AcademyModuleOverview, ModuleStatus, ActivationCode } from '@/types/modules';
+import { AcademyModuleOverview, ModuleStatus, ActivationCode, LicenseStatus } from '@/types/modules';
+import type { HokmaLicenseEditorState } from '../components/HokmaLicenseSection';
 
 export function useMasterModules(isAuthorized: boolean) {
   const [moduleOverviews, setModuleOverviews] = useState<AcademyModuleOverview[]>([]);
@@ -21,6 +22,9 @@ export function useMasterModules(isAuthorized: boolean) {
   const [editAmsStatus, setEditAmsStatus] = useState<ModuleStatus>('active');
   const [editHokmaStatus, setEditHokmaStatus] = useState<ModuleStatus>('inactive');
   const [editHokmaMaxDevices, setEditHokmaMaxDevices] = useState(1);
+  const [editLicenseStatus, setEditLicenseStatus] = useState<LicenseStatus>('active');
+  const [editLicenseExpiresAt, setEditLicenseExpiresAt] = useState<string | null>(null);
+  const [editGracePeriodDays, setEditGracePeriodDays] = useState(7);
   const [isSavingStatus, setIsSavingStatus] = useState(false);
 
   // 설치 코드 발급 상태
@@ -102,6 +106,9 @@ export function useMasterModules(isAuthorized: boolean) {
     setEditAmsStatus(academy.ams_status);
     setEditHokmaStatus(academy.hokmanote_status);
     setEditHokmaMaxDevices(academy.hokmanote_max_devices || 1);
+    setEditLicenseStatus(academy.hokmanote_license?.stored_status || 'active');
+    setEditLicenseExpiresAt(academy.hokmanote_license?.expires_at ?? null);
+    setEditGracePeriodDays(academy.hokmanote_license?.grace_period_days ?? 7);
     setIssuedCodeInfo(null);
     setIsModalOpen(true);
     fetchActivationCodes(academy.id);
@@ -115,9 +122,38 @@ export function useMasterModules(isAuthorized: boolean) {
     setActivationCodes([]);
   }, []);
 
+  const handleHokmaStatusSelect = useCallback((nextStatus: ModuleStatus) => {
+    setEditHokmaStatus(nextStatus);
+    if (nextStatus === 'suspended') {
+      setEditLicenseStatus('suspended');
+    } else if (nextStatus === 'trial') {
+      setEditLicenseStatus('trial');
+    } else if (nextStatus === 'active' && editLicenseStatus === 'suspended') {
+      setEditLicenseStatus('active');
+    }
+  }, [editLicenseStatus]);
+
+  const handleLicenseStatusSelect = useCallback((nextLicStatus: LicenseStatus) => {
+    setEditLicenseStatus(nextLicStatus);
+    if (nextLicStatus === 'suspended') {
+      setEditHokmaStatus('suspended');
+    } else if (editHokmaStatus === 'suspended') {
+      setEditHokmaStatus('active');
+    }
+  }, [editHokmaStatus]);
+
   // 4. 모듈 상태 저장 (AMS & HokmaNote)
   const handleSaveModuleStatus = useCallback(async () => {
     if (!selectedAcademy) return;
+    if (editLicenseStatus === 'trial' && !editLicenseExpiresAt) {
+      alert('체험판(trial) 상태에서는 만료일(expires_at)을 반드시 지정해야 합니다.');
+      return;
+    }
+    if (editLicenseStatus === 'expired' && !editLicenseExpiresAt) {
+      alert('만료(expired) 상태에서는 만료일(expires_at)을 지정해 주세요.');
+      return;
+    }
+
     setIsSavingStatus(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -139,7 +175,7 @@ export function useMasterModules(isAuthorized: boolean) {
       const dataAms = await resAms.json();
       if (!dataAms.success) throw new Error(dataAms.error);
 
-      // 2) HokmaNote 상태 저장
+      // 2) HokmaNote 상태 및 라이선스 저장
       const resHokma = await fetch('/api/master/modules', {
         method: 'PATCH',
         headers: {
@@ -151,12 +187,15 @@ export function useMasterModules(isAuthorized: boolean) {
           module_code: 'hokmanote',
           status: editHokmaStatus,
           max_devices: editHokmaMaxDevices,
+          license_status: editLicenseStatus,
+          license_expires_at: editLicenseExpiresAt,
+          grace_period_days: editGracePeriodDays,
         }),
       });
       const dataHokma = await resHokma.json();
       if (!dataHokma.success) throw new Error(dataHokma.error);
 
-      alert('모듈 사용 권한이 저장되었습니다.');
+      alert('모듈 사용 권한 및 라이선스가 저장되었습니다.');
       await fetchModuleOverviews();
       closeModuleModal();
     } catch (err: any) {
@@ -164,7 +203,17 @@ export function useMasterModules(isAuthorized: boolean) {
     } finally {
       setIsSavingStatus(false);
     }
-  }, [selectedAcademy, editAmsStatus, editHokmaStatus, editHokmaMaxDevices, fetchModuleOverviews, closeModuleModal]);
+  }, [
+    selectedAcademy,
+    editAmsStatus,
+    editHokmaStatus,
+    editHokmaMaxDevices,
+    editLicenseStatus,
+    editLicenseExpiresAt,
+    editGracePeriodDays,
+    fetchModuleOverviews,
+    closeModuleModal,
+  ]);
 
   // 5. HokmaNote 설치 코드 발급 (forceReissue 및 expectedActiveCodeId 옵션 지원)
   const handleIssueActivationCode = useCallback(async (forceReissue = false, expectedActiveCodeId?: string) => {
@@ -427,6 +476,22 @@ export function useMasterModules(isAuthorized: boolean) {
     };
   }, [moduleOverviews]);
 
+  const hokmaLicenseEditor: HokmaLicenseEditorState = useMemo(() => ({
+    status: editLicenseStatus,
+    effectiveStatus: selectedAcademy?.hokmanote_license?.status || editLicenseStatus,
+    expiresAt: editLicenseExpiresAt,
+    gracePeriodDays: editGracePeriodDays,
+    onStatusChange: handleLicenseStatusSelect,
+    onExpiresAtChange: setEditLicenseExpiresAt,
+    onGracePeriodDaysChange: setEditGracePeriodDays,
+  }), [
+    editLicenseStatus,
+    selectedAcademy,
+    editLicenseExpiresAt,
+    editGracePeriodDays,
+    handleLicenseStatusSelect,
+  ]);
+
   return {
     moduleOverviews: filteredOverviews,
     isLoadingModules,
@@ -443,9 +508,10 @@ export function useMasterModules(isAuthorized: boolean) {
     editAmsStatus,
     setEditAmsStatus,
     editHokmaStatus,
-    setEditHokmaStatus,
+    setEditHokmaStatus: handleHokmaStatusSelect,
     editHokmaMaxDevices,
     setEditHokmaMaxDevices,
+    hokmaLicenseEditor,
     isSavingStatus,
     handleSaveModuleStatus,
     issuedCodeInfo,

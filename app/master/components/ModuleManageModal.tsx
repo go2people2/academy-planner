@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { X, ShieldCheck, Loader2 } from 'lucide-react';
 import { HokmaActivationSection } from './HokmaActivationSection';
 import { RegisteredDevicesSection } from './RegisteredDevicesSection';
+import { HokmaLicenseSection, HokmaLicenseEditorState } from './HokmaLicenseSection';
 
 interface ModuleManageModalProps {
   academy: AcademyModuleOverview | null;
@@ -17,6 +18,7 @@ interface ModuleManageModalProps {
   onEditHokmaStatusChange: (status: ModuleStatus) => void;
   editHokmaMaxDevices: number;
   onEditHokmaMaxDevicesChange: (count: number) => void;
+  hokmaLicenseEditor: HokmaLicenseEditorState;
   isSavingStatus: boolean;
   onSaveStatus: () => void;
   issuedCodeInfo: { code: string; expires_at: string; prefix: string } | null;
@@ -46,6 +48,7 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
   onEditHokmaStatusChange,
   editHokmaMaxDevices,
   onEditHokmaMaxDevicesChange,
+  hokmaLicenseEditor,
   isSavingStatus,
   onSaveStatus,
   issuedCodeInfo,
@@ -165,14 +168,18 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
                 />
                 <span className="text-[10px] text-gray-500">대</span>
               </div>
+            </div>
 
+            <HokmaLicenseSection editor={hokmaLicenseEditor} />
+
+            <div className="flex justify-end pt-2 border-t border-white/5">
               <button
                 onClick={onSaveStatus}
                 disabled={isSavingStatus}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-sm text-xs font-bold transition-all flex items-center gap-1"
+                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-sm text-xs font-bold transition-all flex items-center gap-1"
               >
                 {isSavingStatus ? <Loader2 size={12} className="animate-spin" /> : null}
-                <span>권한 변경 저장</span>
+                <span>권한 및 라이선스 저장</span>
               </button>
             </div>
           </div>

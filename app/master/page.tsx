@@ -84,6 +84,7 @@ export default function MasterDashboard() {
     setEditHokmaStatus,
     editHokmaMaxDevices,
     setEditHokmaMaxDevices,
+    hokmaLicenseEditor,
     isSavingStatus,
     handleSaveModuleStatus,
     issuedCodeInfo,
@@ -960,6 +961,7 @@ export default function MasterDashboard() {
         onEditHokmaStatusChange={setEditHokmaStatus}
         editHokmaMaxDevices={editHokmaMaxDevices}
         onEditHokmaMaxDevicesChange={setEditHokmaMaxDevices}
+        hokmaLicenseEditor={hokmaLicenseEditor}
         isSavingStatus={isSavingStatus}
         onSaveStatus={handleSaveModuleStatus}
         issuedCodeInfo={issuedCodeInfo}

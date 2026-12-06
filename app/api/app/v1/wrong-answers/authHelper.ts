@@ -90,12 +90,12 @@ export async function authenticateDeviceRequest(req: NextRequest) {
   // 모듈 활성 검증
   const { data: mod } = await supabaseAdmin
     .from('academy_modules')
-    .select('status')
+    .select('status, license_status')
     .eq('academy_id', amsAcademyId)
     .eq('module_code', 'hokmanote')
     .maybeSingle();
 
-  if (mod && ['inactive', 'suspended'].includes(mod.status)) {
+  if (mod && (['inactive', 'suspended'].includes(mod.status) || mod.license_status === 'suspended')) {
     return {
       success: false as const,
       response: NextResponse.json(

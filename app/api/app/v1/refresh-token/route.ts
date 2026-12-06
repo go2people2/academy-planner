@@ -76,21 +76,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. 오답노트 모듈 이용 권한 검증 (hokmanote 모듈 정지/비활성 방어)
-    const { data: mod } = await supabaseAdmin
-      .from('academy_modules')
-      .select('status')
-      .eq('academy_id', device.academy_id)
-      .eq('module_code', 'hokmanote')
-      .maybeSingle();
-
-    if (mod && ['inactive', 'suspended'].includes(mod.status)) {
-      return NextResponse.json(
-        { success: false, error_code: 'MODULE_SUSPENDED', message: '오답노트 모듈 이용 권한이 정지되었거나 비활성 상태입니다.' },
-        { status: 403 }
-      );
-    }
-
+    // 3. 오답노트 모듈 상태 조회 (정지/만료 상태여도 기기·세션이 유효하면 access_token을 갱신해
+    //    호크마노트가 license-check에서 서명된 suspended/expired 토큰을 수신할 수 있도록 허용.
+    //    실제 데이터 API 접근은 hostAuth / authHelper에서 403으로 차단됨)
     // 4. 학원 정보 조회
     const { data: academy } = await supabaseAdmin
       .from('ams_academies')
