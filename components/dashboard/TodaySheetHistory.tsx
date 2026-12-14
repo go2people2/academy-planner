@@ -400,7 +400,17 @@ export const HistoryRows = React.memo(function HistoryRows({ student, activeColu
                           <QuizRequestButton
                             student={student}
                             masterTextbooks={masterTextbooks}
-                            options={{ isLight, compact: true }}
+                            options={{
+                              isLight,
+                              compact: true,
+                              currentTestText:
+                                student.todaySession?.test_id ??
+                                (student.todaySession as any)?.test_status ??
+                                '',
+                              onSaveTodayTest: onSave
+                                ? (nextText) => onSave(student.id, { test_id: nextText })
+                                : undefined,
+                            }}
                             sources={[
                               {
                                 key: 'history',

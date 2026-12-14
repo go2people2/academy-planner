@@ -6,7 +6,7 @@ import PrintPreviewModal from './PrintPreviewModal';
 import StudentReportCardPrintModal from './StudentReportCardPrintModal';
 import { TagBatchInputModal } from './TagBatchInputModal';
 import HokmaJournalPrintModal from './HokmaJournalPrintModal';
-import { BatchQuizRequestModal } from './BatchQuizRequestModal';
+import { QuizCartModal } from './QuizCartModal';
 import { BatchQuizStudentLike } from '@/lib/quizBatchPlanner';
 
 interface TodaySheetModalsProps {
@@ -110,13 +110,13 @@ export function TodaySheetModals({
         />
       )}
 
-      {/* 5. 일괄 퀴즈 PDF 요청 모달 */}
+      {/* 5. 퀴즈바구니 모달 (기존 BatchQuizRequestModal은 안정화 전까지 파일 보존) */}
       {isBatchQuizOpen && setIsBatchQuizOpen && (
-        <BatchQuizRequestModal
+        <QuizCartModal
           isOpen={isBatchQuizOpen}
           onClose={() => setIsBatchQuizOpen(false)}
           students={batchQuizStudents || filteredStudents}
-          options={{ masterTextbooks, isLight, onBatchSave }}
+          options={{ masterTextbooks, isLight }}
         />
       )}
     </>

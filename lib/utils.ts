@@ -187,3 +187,22 @@ export function buildBookCourseValue({
   return val;
 }
 
+/**
+ * 학생 배정 교재 중 현재 진행 중인 교재만 필터링한다.
+ * 시스템 키(__ 시작)와 완료(-done), 제거(-removed), 일시 보관(-keep) 교재는 제외한다.
+ */
+export function filterActiveAssignedBooks(
+  assignedBooks?: string[],
+  bookCourses?: Record<string, string>
+): string[] {
+  if (!Array.isArray(assignedBooks) || assignedBooks.length === 0) return [];
+  const courses = bookCourses || {};
+  return assignedBooks.filter((book) => {
+    if (!book || book.startsWith('__')) return false;
+    const rawVal = String(courses[book] || '');
+    const { isKeep } = parseBookCourseValue(rawVal);
+    if (rawVal.includes('-done') || rawVal.includes('-removed') || isKeep) return false;
+    return true;
+  });
+}
+

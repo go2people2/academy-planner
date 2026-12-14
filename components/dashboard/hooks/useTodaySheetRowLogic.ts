@@ -676,7 +676,7 @@ export function useTodaySheetRowLogic({
       });
       setFormData((prev: any) => ({ ...prev, special_notes: updatedNotes }));
       if (notesRef.current) notesRef.current.value = updatedNotes;
-      handleSave({ special_notes: updatedNotes, hw_eval: null, hw_grade: null });
+      handleSave({ special_notes: updatedNotes, hw_eval: null, hw_grade: 'none' });
       setIsFeedbackOpen(false);
       return;
     }

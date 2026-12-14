@@ -19,6 +19,7 @@ import ReportPreview from './ReportPreview';
 import PrintPreviewModal from './todaySheet/PrintPreviewModal';
 import StudentReportCardPrintModal from './todaySheet/StudentReportCardPrintModal';
 import { TagBatchInputModal } from './todaySheet/TagBatchInputModal';
+import { useQuizCartOptional } from './todaySheet/QuizCartContext';
 import HokmaJournalPrintModal from './todaySheet/HokmaJournalPrintModal';
 import { getDayOfWeek, getTodayStr } from '@/lib/utils';
 import { scheduleValueToMinutes, minutesToGroupLabel } from '@/lib/scheduleTime';
@@ -526,7 +527,10 @@ export default function TodaySheet({
   const [isHokmaPrintOpen, setIsHokmaPrintOpen] = useState(false); // 💡 호크마 일지 인쇄 모달 상태 추가
   const checklistRef = React.useRef<any>(null); // 💡 체크리스트 ref 추가
   const [isTagBatchMode, setIsTagBatchMode] = useState(false); // 💡 태그별 일괄입력 모달 상태 추가
-  const [isBatchQuizOpen, setIsBatchQuizOpen] = useState(false); // 💡 일괄 퀴즈 PDF 요청 모달 상태
+  const [isBatchQuizOpen, setIsBatchQuizOpen] = useState(false); // 💡 퀴즈바구니 모달 상태
+  const quizCart = useQuizCartOptional();
+  const quizCartTotalCount = quizCart?.items.length ?? 0;
+  const quizCartPendingCount = (quizCart?.items || []).filter((it) => it.status !== 'completed').length;
 
   const [hideAbsent, setHideAbsent] = useState<'all' | 'absent' | 'attend'>(() => {
     if (typeof window !== 'undefined') {
@@ -1695,10 +1699,14 @@ export default function TodaySheet({
                 type="button"
                 onClick={() => setIsBatchQuizOpen(true)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-[10px] font-black transition-all ml-1 shadow-sm border ${isLight ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white' : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-600 hover:text-white'}`}
-                title={selectedIds.length > 0 ? `선택한 ${selectedIds.length}명 일괄 퀴즈 요청 모달 열기` : '현재 화면 학생 일괄 퀴즈 요청 모달 열기'}
+                title="퀴즈바구니 열기 (담긴 퀴즈 확인 및 일괄 프린트)"
               >
                 <Zap size={12} />
-                {selectedIds.length > 0 ? `일괄 퀴즈 (${selectedIds.length})` : '일괄 퀴즈'}
+                {quizCartPendingCount > 0
+                  ? `퀴즈바구니 (${quizCartPendingCount})`
+                  : quizCartTotalCount > 0
+                    ? `퀴즈바구니 (완료 ${quizCartTotalCount})`
+                    : '퀴즈바구니'}
               </button>
 
               <button

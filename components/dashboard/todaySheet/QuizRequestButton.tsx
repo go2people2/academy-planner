@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Zap, Loader2, Check, X } from 'lucide-react';
 import {
   parseQuizReadiness,
@@ -8,14 +8,33 @@ import {
   TextbookLike,
 } from '@/lib/quizRequestParser';
 import { extractRealStudentId } from '@/lib/rowIdentity';
-import { useQuizRequest, getCurrentTeacherId } from './hooks/useQuizRequest';
-import { QuizRequestModal, QuizSourceOption } from './QuizRequestModal';
+import { filterActiveAssignedBooks } from '@/lib/utils';
+import { appendQuizLineToTodayTest } from '@/lib/quizTodayTestHelper';
+import { CatalogChapterMeta } from '@/lib/quizCatalogFilter';
+import { useQuizRequest, getCurrentTeacherId, QuizRequestState } from './hooks/useQuizRequest';
+import { useQuizCartOptional } from './QuizCartContext';
+import {
+  QuizCartDraftPayload,
+  QuizCompletedTodayTestInfo,
+  QuizRequestModal,
+  QuizSourceOption,
+} from './QuizRequestModal';
 
 interface QuizStudentLike {
   id: string;
   originalId?: string;
   name: string;
+  courseName?: string;
+  isMakeupRow?: boolean;
   assigned_books?: string[];
+  book_courses?: Record<string, string>;
+  todaySession?: {
+    test_id?: string | null;
+    test_status?: string | null;
+    course_name?: string | null;
+    moved_to_hour?: number | null;
+    is_pure_makeup?: boolean | null;
+  } | null;
 }
 
 interface QuizRequestButtonProps {
@@ -25,6 +44,8 @@ interface QuizRequestButtonProps {
   options?: {
     isLight?: boolean;
     compact?: boolean;
+    currentTestText?: string;
+    onSaveTodayTest?: (nextText: string) => Promise<unknown> | unknown;
   };
 }
 
@@ -36,11 +57,92 @@ export function QuizRequestButton({
 }: QuizRequestButtonProps) {
   const isLight = options?.isLight ?? false;
   const compact = options?.compact ?? false;
+  const onSaveTodayTest = options?.onSaveTodayTest;
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const quizState = useQuizRequest();
+  const localQuizState = useQuizRequest();
+  const cart = useQuizCartOptional();
+  const chapterCacheRef = useRef<Map<string, CatalogChapterMeta[]>>(new Map());
+
+  const resolvedTestText =
+    options?.currentTestText ??
+    student.todaySession?.test_id ??
+    student.todaySession?.test_status ??
+    '';
+  const latestTestTextRef = useRef<string>(resolvedTestText);
+  useEffect(() => {
+    latestTestTextRef.current = resolvedTestText;
+  }, [resolvedTestText]);
 
   const realStudentId = student.originalId || extractRealStudentId(student.id);
   const primarySource = sources[0];
+  const scopeKey = `${student.id}|${primarySource?.key || 'review'}|${cart?.selectedDate || ''}`;
+
+  const quizState: QuizRequestState = useMemo(() => {
+    if (!cart) return localQuizState;
+    const scope = cart.singleScopes[scopeKey];
+    const status = scope?.status || 'idle';
+    return {
+      status,
+      message: scope?.message || null,
+      requestId: scope?.requestId || null,
+      isBusy: status === 'submitting' || status === 'pending' || status === 'processing',
+      itemStatuses: scope?.itemStatuses || {},
+      submitQuizRequest: async (payload, meta) => {
+        const itemKey =
+          meta?.itemKey || `${payload.bookcode}-${payload.start_page}-${payload.end_page}`;
+        const itemLabel =
+          meta?.itemLabel || `${payload.bookcode} p.${payload.start_page}~${payload.end_page}`;
+        await cart.submitSingleQuiz({
+          scopeKey,
+          payload,
+          itemKey,
+          itemLabel,
+          sessionTarget: {
+            studentId: realStudentId,
+            courseName: student.courseName || student.todaySession?.course_name || '정규',
+            movedToHour: student.todaySession?.moved_to_hour ?? null,
+            isPureMakeup: Boolean(student.isMakeupRow || student.todaySession?.is_pure_makeup),
+            currentTestText: latestTestTextRef.current,
+          },
+          todayTestMeta: meta?.todayTestMeta,
+        });
+      },
+      resetStatus: () => cart.resetSingleScope(scopeKey),
+    };
+  }, [
+    cart,
+    localQuizState,
+    realStudentId,
+    scopeKey,
+    student.courseName,
+    student.isMakeupRow,
+    student.todaySession?.course_name,
+    student.todaySession?.is_pure_makeup,
+    student.todaySession?.moved_to_hour,
+  ]);
+
+  const handleAppendTodayTest = useCallback(
+    async (info: QuizCompletedTodayTestInfo): Promise<{ appended: boolean }> => {
+      if (!onSaveTodayTest) return { appended: false };
+      const res = await appendQuizLineToTodayTest({
+        bookcode: info.bookcode,
+        bookName: info.bookName,
+        startPage: info.startPage,
+        endPage: info.endPage,
+        problemCount: info.problemCount,
+        sectionNames: info.sectionNames,
+        chapterNames: info.chapterNames,
+        currentTestText: latestTestTextRef.current,
+        chapterCache: chapterCacheRef.current,
+        onSaveTestText: async (nextText) => {
+          latestTestTextRef.current = nextText;
+          await onSaveTodayTest(nextText);
+        },
+      });
+      return { appended: res.appended };
+    },
+    [onSaveTodayTest]
+  );
 
   const readiness = useMemo(
     () =>
@@ -50,6 +152,34 @@ export function QuizRequestButton({
         masterTextbooks,
       }),
     [primarySource, masterTextbooks]
+  );
+
+  const handleAddToCart = useCallback(
+    (draft: QuizCartDraftPayload) => {
+      if (!cart) return;
+      cart.addItem({
+        studentId: realStudentId,
+        courseName: student.courseName || student.todaySession?.course_name || '정규',
+        movedToHour: student.todaySession?.moved_to_hour ?? null,
+        isPureMakeup: Boolean(student.isMakeupRow || student.todaySession?.is_pure_makeup),
+        bookcode: draft.bookcode,
+        bookName: draft.bookName,
+        startPage: draft.startPage,
+        endPage: draft.endPage,
+        problemCount: draft.problemCount,
+        filtersJson: draft.filtersJson,
+        sourceLabel: draft.sourceLabel,
+      });
+    },
+    [
+      cart,
+      realStudentId,
+      student.courseName,
+      student.isMakeupRow,
+      student.todaySession?.course_name,
+      student.todaySession?.is_pure_makeup,
+      student.todaySession?.moved_to_hour,
+    ]
   );
 
   const handleOpenModal = (e: React.MouseEvent) => {
@@ -133,10 +263,12 @@ export function QuizRequestButton({
           context={{
             studentId: realStudentId,
             studentName: student.name,
-            assignedBooks: student.assigned_books,
+            assignedBooks: filterActiveAssignedBooks(student.assigned_books, student.book_courses),
             sources,
             masterTextbooks,
             isLight,
+            onAppendTodayTest: onSaveTodayTest ? handleAppendTodayTest : undefined,
+            onAddToCart: cart ? handleAddToCart : undefined,
           }}
           quizState={quizState}
         />

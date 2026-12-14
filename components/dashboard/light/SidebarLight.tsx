@@ -7,6 +7,7 @@ import {
   BookOpen, FileText, GripVertical, Library, Film
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { clearAllQuizCartStorage } from '@/lib/quizCartStorage';
 import { useRouter, useParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Student, Teacher } from '@/types/dashboard';
@@ -112,6 +113,7 @@ export default function Sidebar({
 
   const handleLogout = async () => {
     localStorage.removeItem('ams_user');
+    clearAllQuizCartStorage();
     await supabase.auth.signOut();
     router.push(`/${slug}/login`);
   };

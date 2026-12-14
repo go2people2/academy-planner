@@ -1750,7 +1750,15 @@ export const TodaySheetCell = React.memo(function TodaySheetCell({
               <QuizRequestButton
                 student={student}
                 masterTextbooks={masterTextbooks}
-                options={{ isLight }}
+                options={{
+                  isLight,
+                  currentTestText:
+                    formData?.test_id ??
+                    student.todaySession?.test_id ??
+                    (student.todaySession as any)?.test_status ??
+                    '',
+                  onSaveTodayTest: (nextText) => onSave({ test_id: nextText }),
+                }}
                 sources={[
                   {
                     key: 'review',

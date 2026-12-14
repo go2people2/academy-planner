@@ -26,6 +26,7 @@ import PackageSubNav from '@/components/dashboard/PackageSubNav';
 import { DUPLICATE_LOGIN_ID_MESSAGE, normalizeTeacherLoginId } from '@/lib/teacherIdPolicy';
 import { applyHwEvalFieldsToTestResult } from '@/lib/sessionTestResult';
 import StudentSupportView from '@/components/dashboard/StudentSupportView';
+import { QuizCartProvider } from '@/components/dashboard/todaySheet/QuizCartContext';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import VideoPlayerModal from '@/components/common/VideoPlayerModal';
 import { supabase } from '@/lib/supabase';
@@ -2459,6 +2460,14 @@ const saveTodaySession = useCallback(async (studentId: string, sessionData: Part
           ) : null;
         })()}
 
+        <QuizCartProvider
+          config={{
+            academyId: academy?.id || '',
+            selectedDate,
+            students,
+            onSaveSession: saveTodaySession,
+          }}
+        >
         {isLoading ? (<div className="flex flex-col items-center justify-center h-full text-gray-500"><Loader2 className="animate-spin mb-4" size={32} /><p className="text-[10px] font-black uppercase tracking-[0.4em]">Syncing Academy Data...</p></div>) : (
           <div className="h-full">
              {viewMode === 'board' && <Overview todayStudents={todayStudents} excludedStudents={excludedStudents} filteredAllStudents={filteredAllStudents} allTodayIds={allTodayIds} selectedStudentId={selectedStudentId} onSelectStudent={handleSelectStudent} selectedDate={selectedDate} onDateChange={setSelectedDate} onViewProgress={handleViewProgress} todayKey={selectedDayKey} selectedFilter={selectedFilter} isBatchMode={isBatchMode} setIsBatchMode={setIsBatchMode} onBatchAdd={batchAddStudents} onRemoveFromToday={removeStudentFromToday} onAddNewStudent={handleAddNewStudent} onRestoreStudent={addStudentToToday} masterTextbooks={availableTextbooks} teachers={teachers} consultationCycle={academy?.consultation_cycle || 21} onStartClass={() => setIsClassroomModeOpen(true)} academyInfo={academy} currentUser={currentUser} />}
@@ -2621,6 +2630,7 @@ const saveTodaySession = useCallback(async (studentId: string, sessionData: Part
             {viewMode === 'settings' && <SettingsView teachers={teachers} students={students} masterTextbooks={availableTextbooks} onAddTeacher={handleAddNewTeacherAccount} onDeleteTeacher={handleDeleteTeacher} onUpdateTeacher={handleUpdateTeacher} onUpdateCurrentUser={handleUpdateCurrentUser} onUpdateAcademyInfo={handleUpdateAcademyInfo} academyInfo={academy} currentUser={currentUser} noticeDrafts={noticeDrafts} onNoticeDraftChange={handleNoticeDraftChange} />}
           </div>
         )}
+        </QuizCartProvider>
       </main>
       <AnimatePresence>
         {isClassroomModeOpen && (

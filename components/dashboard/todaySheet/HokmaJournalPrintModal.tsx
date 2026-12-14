@@ -949,6 +949,8 @@ export default function HokmaJournalPrintModal({
                   hwScore = hwOverrides[overrideKey];
                 } else if (attStatus.includes('결석')) {
                   hwScore = '-';
+                } else if (parsedHwGrade === 'none') {
+                  hwScore = '-';
                 } else if (parsedHwGrade === 'gradeF') {
                   hwScore = 'N';
                 } else if (parsedHwEval !== undefined) {

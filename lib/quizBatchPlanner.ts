@@ -6,8 +6,20 @@ import {
 } from './quizRequestParser';
 import { QuizFiltersJson } from './quizCatalogFilter';
 import { extractRealStudentId } from './rowIdentity';
+import { ATTENDANCE_STATUS, normalizeAttendanceStatus } from './sessionFieldMap';
+import { isValidHomeworkText } from './studentDataEnricher';
 
-export type BatchQuizSourceKey = 'review' | 'completed' | 'assign';
+export type BatchQuizSourceKey = 'review' | 'prev_review' | 'prev_review_2' | 'completed' | 'assign';
+export type BatchQuizSkipCategory = 'no_record' | 'absent_or_invalid' | 'duplicate' | 'unmatched';
+
+export interface BatchQuizHistoryLogLike {
+  date?: string | null;
+  session_date?: string | null;
+  course_name?: string | null;
+  attendance_status?: string | null;
+  homework_json?: HomeworkJsonLike[] | null;
+  homework_text?: string | null;
+}
 
 export interface BatchQuizStudentLike {
   id: string;
@@ -15,7 +27,11 @@ export interface BatchQuizStudentLike {
   name: string;
   courseName?: string;
   assigned_books?: string[];
+  book_courses?: Record<string, string>;
+  allLogs?: BatchQuizHistoryLogLike[] | null;
   lastSession?: {
+    date?: string | null;
+    session_date?: string | null;
     homework_json?: HomeworkJsonLike[] | null;
     homework_text?: string | null;
   } | null;
@@ -34,8 +50,10 @@ export interface BatchQuizRowItem {
   studentId: string;
   studentName: string;
   courseLabel?: string;
+  sourceDate?: string;
   ready: boolean;
   isDuplicate: boolean;
+  skipCategory?: BatchQuizSkipCategory;
   reason?: string;
   bookcode?: string;
   bookName?: string;
@@ -57,23 +75,102 @@ export interface BatchQuizTargetPayload {
   filtersJson?: QuizFiltersJson | null;
 }
 
-function getSourceData(student: BatchQuizStudentLike, sourceKey: BatchQuizSourceKey) {
+const NON_ATTENDED_STATUSES: readonly string[] = [
+  ATTENDANCE_STATUS.ABSENT,
+  ATTENDANCE_STATUS.EXCLUDED,
+  ATTENDANCE_STATUS.CANCELED,
+];
+
+function isNonAttendedLog(log: BatchQuizHistoryLogLike): boolean {
+  const norm = normalizeAttendanceStatus(log.attendance_status);
+  return NON_ATTENDED_STATUSES.some((s) => norm.startsWith(s));
+}
+
+function hasValidHomeworkJson(json?: HomeworkJsonLike[] | null): boolean {
+  return (
+    Array.isArray(json) &&
+    json.some((item) => Boolean((item?.range || '').trim() || (item?.book_name || '').trim()))
+  );
+}
+
+function hasValidHomeworkContent(log: BatchQuizHistoryLogLike): boolean {
+  if (log.homework_text && isValidHomeworkText(log.homework_text)) return true;
+  if (hasValidHomeworkJson(log.homework_json)) return true;
+  return false;
+}
+
+function getSourceData(
+  student: BatchQuizStudentLike,
+  sourceKey: BatchQuizSourceKey,
+  selectedDate?: string
+): {
+  homeworkJson?: HomeworkJsonLike[] | null;
+  homeworkText?: string | null;
+  sourceDate?: string;
+  emptySkipCategory?: 'no_record' | 'absent_or_invalid';
+} {
+  if (sourceKey === 'prev_review' || sourceKey === 'prev_review_2') {
+    const targetCourse = (student.courseName || '정규').trim();
+    const allCoursePastLogs = (student.allLogs || [])
+      .filter((l) => {
+        const lDate = String(l.date || l.session_date || '').trim();
+        if (!lDate) return false;
+        if (selectedDate && lDate >= selectedDate) return false;
+        const lCourse = (l.course_name || '정규').trim();
+        return lCourse === targetCourse;
+      })
+      .sort((a, b) =>
+        String(b.date || b.session_date || '').localeCompare(String(a.date || a.session_date || ''))
+      );
+
+    const validPastLogs = allCoursePastLogs.filter(
+      (l) => !isNonAttendedLog(l) && hasValidHomeworkContent(l)
+    );
+    const targetIdx = sourceKey === 'prev_review' ? 1 : 2;
+    const picked = validPastLogs[targetIdx];
+    if (!picked) {
+      const hadRawLogsButFiltered = allCoursePastLogs.length > targetIdx;
+      return {
+        homeworkJson: null,
+        homeworkText: null,
+        sourceDate: undefined,
+        emptySkipCategory: hadRawLogsButFiltered ? 'absent_or_invalid' : 'no_record',
+      };
+    }
+    return {
+      homeworkJson: picked.homework_json,
+      homeworkText: picked.homework_text,
+      sourceDate: String(picked.date || picked.session_date || '').trim() || undefined,
+    };
+  }
+
+  let homeworkJson: HomeworkJsonLike[] | null | undefined;
+  let homeworkText: string | null | undefined;
+  let sourceDate: string | undefined;
+
   if (sourceKey === 'completed') {
-    return {
-      homeworkJson: student.todaySession?.completed_classwork_json,
-      homeworkText: student.todaySession?.completed_classwork_text,
-    };
+    homeworkJson = student.todaySession?.completed_classwork_json;
+    homeworkText = student.todaySession?.completed_classwork_text;
+  } else if (sourceKey === 'assign') {
+    homeworkJson = student.todaySession?.homework_json;
+    homeworkText = student.todaySession?.homework_text;
+  } else {
+    homeworkJson = student.lastSession?.homework_json;
+    homeworkText = student.lastSession?.homework_text;
+    sourceDate =
+      String(student.lastSession?.date || student.lastSession?.session_date || '').trim() ||
+      undefined;
   }
-  if (sourceKey === 'assign') {
-    return {
-      homeworkJson: student.todaySession?.homework_json,
-      homeworkText: student.todaySession?.homework_text,
-    };
+
+  const trimmedText = (homeworkText || '').trim();
+  const hasJson = hasValidHomeworkJson(homeworkJson);
+  if (!trimmedText && !hasJson) {
+    return { homeworkJson, homeworkText, sourceDate, emptySkipCategory: 'no_record' };
   }
-  return {
-    homeworkJson: student.lastSession?.homework_json,
-    homeworkText: student.lastSession?.homework_text,
-  };
+  if (trimmedText && !hasJson && !isValidHomeworkText(trimmedText)) {
+    return { homeworkJson, homeworkText, sourceDate, emptySkipCategory: 'absent_or_invalid' };
+  }
+  return { homeworkJson, homeworkText, sourceDate };
 }
 
 /**
@@ -84,13 +181,14 @@ export function buildBatchQuizRows(params: {
   students: BatchQuizStudentLike[];
   sourceKey: BatchQuizSourceKey;
   masterTextbooks: TextbookLike[];
+  selectedDate?: string;
 }): BatchQuizRowItem[] {
-  const { students, sourceKey, masterTextbooks } = params;
+  const { students, sourceKey, masterTextbooks, selectedDate } = params;
   const seenKeys = new Set<string>();
 
   return students.map((student, idx) => {
     const realId = student.originalId || extractRealStudentId(student.id);
-    const src = getSourceData(student, sourceKey);
+    const src = getSourceData(student, sourceKey, selectedDate);
     const readiness = parseQuizReadiness({
       homeworkJson: src.homeworkJson,
       homeworkText: src.homeworkText,
@@ -110,13 +208,22 @@ export function buildBatchQuizRows(params: {
       }
     }
 
+    let skipCategory: BatchQuizSkipCategory | undefined;
+    if (isDuplicate) {
+      skipCategory = 'duplicate';
+    } else if (!readiness.ready) {
+      skipCategory = src.emptySkipCategory || 'unmatched';
+    }
+
     return {
       rowKey: `${student.id}__${idx}`,
       studentId: realId,
       studentName: student.name,
       courseLabel: student.courseName || undefined,
+      sourceDate: src.sourceDate,
       ready: readiness.ready && !isDuplicate,
       isDuplicate,
+      skipCategory,
       reason,
       bookcode: readiness.bookcode,
       bookName: readiness.bookName,

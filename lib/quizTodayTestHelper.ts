@@ -30,6 +30,68 @@ async function fetchChaptersCached(
   }
 }
 
+export interface AppendQuizTodayTestParams {
+  bookcode: string;
+  bookName: string;
+  startPage: number;
+  endPage: number;
+  problemCount: number;
+  sectionNames?: string[];
+  chapterNames?: string[];
+  currentTestText: string;
+  chapterCache?: Map<string, CatalogChapterMeta[]>;
+  onSaveTestText: (nextText: string, prevText: string) => Promise<unknown> | unknown;
+}
+
+/**
+ * 퀴즈 1건 완료 시 기존 오늘 테스트(test_id) 기록 아래 줄에 새 퀴즈 줄을 덧붙인다.
+ * 기존 테스트 기록은 절대 덮어쓰지 않고 줄바꿈으로 누적하며, 동일 줄 중복을 방지한다.
+ * (개별 QuizRequestModal 및 일괄 BatchQuizRequestModal 공용)
+ */
+export async function appendQuizLineToTodayTest(
+  params: AppendQuizTodayTestParams
+): Promise<{ appended: boolean; nextText: string; newLine: string }> {
+  const {
+    bookcode,
+    bookName,
+    startPage,
+    endPage,
+    problemCount,
+    sectionNames,
+    chapterNames,
+    currentTestText,
+    chapterCache,
+    onSaveTestText,
+  } = params;
+
+  let resolvedChapters = chapterNames;
+  if (!resolvedChapters) {
+    const cache = chapterCache || new Map<string, CatalogChapterMeta[]>();
+    const chapters = await fetchChaptersCached(bookcode, cache);
+    resolvedChapters = chapters
+      .filter((ch) => ch.start_page <= endPage && ch.end_page >= startPage)
+      .map((ch) => ch.chapter_name);
+  }
+
+  const newLine = formatQuizTodayTestLine({
+    bookName,
+    chapterNames: resolvedChapters,
+    startPage,
+    endPage,
+    problemCount,
+    sectionNames,
+  });
+
+  const prevText = currentTestText || '';
+  const nextText = appendTodayTestLine(prevText, newLine);
+  if (nextText === prevText) {
+    return { appended: false, nextText: prevText, newLine };
+  }
+
+  await onSaveTestText(nextText, prevText);
+  return { appended: true, nextText, newLine };
+}
+
 /**
  * 일괄 퀴즈 1건 완료 시 해당 학생의 오늘 테스트(test_id) 아래 줄에 퀴즈 기록을 추가한다.
  * 기존 테스트 기록은 절대 덮어쓰지 않고 줄바꿈으로 아래에 덧붙인다.
@@ -44,20 +106,6 @@ export async function appendCompletedQuizToTodayTest(params: {
   const { item, row, chapterCache, latestTestMap, onBatchSave } = params;
   if (!row || !onBatchSave) return;
 
-  const chapters = await fetchChaptersCached(item.bookcode, chapterCache);
-  const matchedChapters = chapters
-    .filter((ch) => ch.start_page <= item.endPage && ch.end_page >= item.startPage)
-    .map((ch) => ch.chapter_name);
-
-  const newLine = formatQuizTodayTestLine({
-    bookName: item.bookName,
-    chapterNames: matchedChapters,
-    startPage: item.startPage,
-    endPage: item.endPage,
-    problemCount: item.problemCount,
-    sectionNames: item.filtersJson?.section_names,
-  });
-
   const rowStudentId = row.student.id;
   const prevText =
     latestTestMap.get(rowStudentId) ??
@@ -65,15 +113,24 @@ export async function appendCompletedQuizToTodayTest(params: {
     row.student.todaySession?.test_status ??
     '';
 
-  const nextText = appendTodayTestLine(prevText, newLine);
-  if (nextText === prevText) return;
-
-  latestTestMap.set(rowStudentId, nextText);
-  await onBatchSave([
-    {
-      studentId: rowStudentId,
-      newData: { test_id: nextText },
-      prevData: { test_id: prevText },
+  await appendQuizLineToTodayTest({
+    bookcode: item.bookcode,
+    bookName: item.bookName,
+    startPage: item.startPage,
+    endPage: item.endPage,
+    problemCount: item.problemCount,
+    sectionNames: item.filtersJson?.section_names,
+    currentTestText: prevText,
+    chapterCache,
+    onSaveTestText: async (nextText, beforeText) => {
+      latestTestMap.set(rowStudentId, nextText);
+      await onBatchSave([
+        {
+          studentId: rowStudentId,
+          newData: { test_id: nextText },
+          prevData: { test_id: beforeText },
+        },
+      ]);
     },
-  ]);
+  });
 }

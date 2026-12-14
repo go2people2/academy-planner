@@ -138,7 +138,7 @@ export function useHokmaJournalPrint({
     else if (nextScore === '3점') { nextHwEval = 3; nextHwGrade = 'gradeD'; }
     else if (nextScore === '0점') { nextHwEval = 0; nextHwGrade = 'gradeE'; }
     else if (nextScore === 'N') { nextHwEval = null; nextHwGrade = 'gradeF'; }
-    else if (nextScore === '-') { nextHwEval = null; nextHwGrade = null; }
+    else if (nextScore === '-') { nextHwEval = null; nextHwGrade = 'none'; }
 
     const targetStudent = (selectedStudents || []).find(s => s.id === studentId) || (allStudents || []).find(s => s.id === studentId);
     if (!targetStudent) return;

@@ -33,6 +33,16 @@ export interface QuizRequestItemStatus {
   message: string;
 }
 
+export interface QuizSubmitTodayTestMeta {
+  bookcode: string;
+  bookName: string;
+  startPage: number;
+  endPage: number;
+  problemCount: number;
+  sectionNames?: string[];
+  chapterNames?: string[];
+}
+
 export interface QuizRequestState {
   status: QuizRequestUiStatus;
   message: string | null;
@@ -41,12 +51,17 @@ export interface QuizRequestState {
   itemStatuses: Record<string, QuizRequestItemStatus>;
   submitQuizRequest: (
     payload: QuizSubmitPayload,
-    meta?: { itemKey?: string; itemLabel?: string }
+    meta?: {
+      itemKey?: string;
+      itemLabel?: string;
+      onCompleted?: () => Promise<void> | void;
+      todayTestMeta?: QuizSubmitTodayTestMeta;
+    }
   ) => Promise<void>;
   resetStatus: () => void;
 }
 
-const TIMEOUT_MESSAGE =
+export const TIMEOUT_MESSAGE =
   '호크마노트가 응답하지 않습니다. 호크마노트가 켜져 있는지 확인해 주세요.';
 
 /** 서버/호크마노트 실패 메시지를 선생님용 한글 안내로 정리 */
@@ -84,12 +99,12 @@ export function getCurrentTeacherId(): string {
   return 'default';
 }
 
-async function getAccessToken(): Promise<string | null> {
+export async function getAccessToken(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   return data?.session?.access_token ?? null;
 }
 
-async function postQuizRequest(
+export async function postQuizRequest(
   token: string,
   payload: QuizSubmitPayload
 ): Promise<{ id?: string; error?: string }> {
@@ -116,6 +131,7 @@ export function useQuizRequest(): QuizRequestState {
   const [itemStatuses, setItemStatuses] = useState<Record<string, QuizRequestItemStatus>>({});
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedRef = useRef(true);
+  const completedIdsRef = useRef<Set<string>>(new Set());
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -150,7 +166,8 @@ export function useQuizRequest(): QuizRequestState {
       token: string,
       startedAt: number,
       itemKey: string,
-      itemLabel: string
+      itemLabel: string,
+      onCompleted?: () => Promise<void> | void
     ) => {
       if (!mountedRef.current) return;
       if (Date.now() - startedAt >= QUIZ_POLL_TIMEOUT_MS) {
@@ -170,6 +187,14 @@ export function useQuizRequest(): QuizRequestState {
         if (nextStatus === 'completed') {
           stopPolling();
           updateBoth(itemKey, itemLabel, 'completed', '호크마노트에서 인쇄 중');
+          if (onCompleted && !completedIdsRef.current.has(id)) {
+            completedIdsRef.current.add(id);
+            try {
+              await onCompleted();
+            } catch (err) {
+              console.error('[useQuizRequest] onCompleted error:', err);
+            }
+          }
         } else if (nextStatus === 'failed') {
           stopPolling();
           updateBoth(
@@ -192,7 +217,15 @@ export function useQuizRequest(): QuizRequestState {
   );
 
   const submitQuizRequest = useCallback(
-    async (payload: QuizSubmitPayload, meta?: { itemKey?: string; itemLabel?: string }) => {
+    async (
+      payload: QuizSubmitPayload,
+      meta?: {
+        itemKey?: string;
+        itemLabel?: string;
+        onCompleted?: () => Promise<void> | void;
+        todayTestMeta?: QuizSubmitTodayTestMeta;
+      }
+    ) => {
       const itemKey = meta?.itemKey || `${payload.bookcode}-${payload.start_page}-${payload.end_page}`;
       const itemLabel =
         meta?.itemLabel || `${payload.bookcode} p.${payload.start_page}~${payload.end_page}`;
@@ -225,7 +258,7 @@ export function useQuizRequest(): QuizRequestState {
 
         const startedAt = Date.now();
         pollTimerRef.current = setInterval(() => {
-          void pollStatus(createdId, token, startedAt, itemKey, itemLabel);
+          void pollStatus(createdId, token, startedAt, itemKey, itemLabel, meta?.onCompleted);
         }, QUIZ_POLL_INTERVAL_MS);
       } catch {
         updateBoth(

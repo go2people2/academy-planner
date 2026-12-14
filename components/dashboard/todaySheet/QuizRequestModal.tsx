@@ -2,13 +2,15 @@
 
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Zap, Loader2, ChevronDown, ChevronUp, Check } from 'lucide-react';
+import { X, Zap } from 'lucide-react';
 import { useModalEsc } from '@/hooks/useModalEsc';
 import {
   parseQuizReadiness,
   filterQuizEligibleTextbooks,
   getSavedQuizProblemCount,
   saveQuizProblemCount,
+  getSavedQuizAddToTodayTest,
+  saveQuizAddToTodayTest,
   HomeworkJsonLike,
   TextbookLike,
 } from '@/lib/quizRequestParser';
@@ -25,6 +27,7 @@ import { QuizSummaryLine } from './QuizSummaryLine';
 import { QuizSectionFilter } from './QuizSectionFilter';
 import { ExcludedRangeDraft } from './QuizPageCountFields';
 import { QuizModalEditPanel } from './QuizModalEditPanel';
+import { QuizRequestModalFooter } from './QuizRequestModalFooter';
 
 export interface QuizSourceOption {
   key: 'review' | 'completed' | 'assign' | 'history';
@@ -41,6 +44,26 @@ export interface QuizApplyOverridePayload {
   filtersJson: QuizFiltersJson | null;
 }
 
+export interface QuizCompletedTodayTestInfo {
+  bookcode: string;
+  bookName: string;
+  startPage: number;
+  endPage: number;
+  problemCount: number;
+  sectionNames?: string[];
+  chapterNames?: string[];
+}
+
+export interface QuizCartDraftPayload {
+  bookcode: string;
+  bookName: string;
+  startPage: number;
+  endPage: number;
+  problemCount: number;
+  filtersJson: QuizFiltersJson | null;
+  sourceLabel?: string;
+}
+
 export interface QuizModalContext {
   studentId: string;
   studentName: string;
@@ -49,6 +72,10 @@ export interface QuizModalContext {
   masterTextbooks: TextbookLike[];
   isLight?: boolean;
   onApplyOverride?: (applied: QuizApplyOverridePayload) => void;
+  onAppendTodayTest?: (
+    info: QuizCompletedTodayTestInfo
+  ) => Promise<{ appended: boolean } | void> | void;
+  onAddToCart?: (draft: QuizCartDraftPayload) => void;
 }
 
 interface QuizRequestModalProps {
@@ -76,7 +103,17 @@ export function QuizRequestModal({
   context,
   quizState,
 }: QuizRequestModalProps) {
-  const { studentId, studentName, assignedBooks, sources, masterTextbooks, isLight, onApplyOverride } = context;
+  const {
+    studentId,
+    studentName,
+    assignedBooks,
+    sources,
+    masterTextbooks,
+    isLight,
+    onApplyOverride,
+    onAppendTodayTest,
+    onAddToCart,
+  } = context;
   const isOverrideMode = Boolean(onApplyOverride);
 
   const eligibleBooks = useMemo(
@@ -106,7 +143,12 @@ export function QuizRequestModal({
   const [problemCount, setProblemCount] = useState<number>(() =>
     getSavedQuizProblemCount(getCurrentTeacherId())
   );
+  const [addToTodayTest, setAddToTodayTest] = useState<boolean>(() =>
+    getSavedQuizAddToTodayTest(getCurrentTeacherId())
+  );
   const [isEditOpen, setIsEditOpen] = useState<boolean>(() => !initialReadiness.ready);
+  const [isAddingTestOnly, setIsAddingTestOnly] = useState(false);
+  const [testOnlyNotice, setTestOnlyNotice] = useState<string | null>(null);
   const [disabledSections, setDisabledSections] = useState<string[]>([]);
   const [excludedRanges, setExcludedRanges] = useState<ExcludedRangeDraft[]>([]);
 
@@ -180,6 +222,11 @@ export function QuizRequestModal({
     saveQuizProblemCount(getCurrentTeacherId(), clamped);
   };
 
+  const handleToggleAddTodayTest = (checked: boolean) => {
+    setAddToTodayTest(checked);
+    saveQuizAddToTodayTest(getCurrentTeacherId(), checked);
+  };
+
   const handleToggleSection = (name: string) => {
     setDisabledSections((prev) =>
       prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name]
@@ -230,6 +277,16 @@ export function QuizRequestModal({
     }
 
     const itemKey = `${bookcode}-${parsedStart}-${parsedEnd}`;
+    const completedInfo: QuizCompletedTodayTestInfo = {
+      bookcode,
+      bookName: bookLabel || bookcode,
+      startPage: parsedStart,
+      endPage: parsedEnd,
+      problemCount,
+      sectionNames: filtersJson?.section_names,
+      chapterNames: catalog.chapters.length > 0 ? matchedChapterNames : undefined,
+    };
+
     await quizState.submitQuizRequest(
       {
         student_id: studentId,
@@ -240,8 +297,66 @@ export function QuizRequestModal({
         problem_count: problemCount,
         filters_json: filtersJson,
       },
-      { itemKey, itemLabel: `${bookLabel || bookcode} p.${parsedStart}~${parsedEnd}` }
+      {
+        itemKey,
+        itemLabel: `${bookLabel || bookcode} p.${parsedStart}~${parsedEnd}`,
+        onCompleted:
+          addToTodayTest && onAppendTodayTest
+            ? async () => {
+                await onAppendTodayTest(completedInfo);
+              }
+            : undefined,
+        todayTestMeta: addToTodayTest && onAppendTodayTest ? completedInfo : undefined,
+      }
     );
+  };
+
+  const handleAddTodayTestOnlyClick = async () => {
+    if (!canSubmit || !onAppendTodayTest || isAddingTestOnly) return;
+    const filtersJson = buildQuizFiltersJson({
+      allSectionNames: poolSummary.sections.map((s) => s.name),
+      disabledSections,
+      excludedRanges: validExcludedRanges,
+    });
+    setIsAddingTestOnly(true);
+    setTestOnlyNotice(null);
+    try {
+      const res = await onAppendTodayTest({
+        bookcode,
+        bookName: bookLabel || bookcode,
+        startPage: parsedStart,
+        endPage: parsedEnd,
+        problemCount,
+        sectionNames: filtersJson?.section_names,
+        chapterNames: catalog.chapters.length > 0 ? matchedChapterNames : undefined,
+      });
+      if (res && typeof res === 'object' && 'appended' in res) {
+        setTestOnlyNotice(res.appended ? '1건 반영, 0건 이미 있음' : '0건 반영, 1건 이미 있음');
+      } else {
+        setTestOnlyNotice('1건 반영, 0건 이미 있음');
+      }
+    } finally {
+      setIsAddingTestOnly(false);
+    }
+  };
+
+  const handleAddToCartClick = () => {
+    if (!canSubmit || !onAddToCart) return;
+    const filtersJson = buildQuizFiltersJson({
+      allSectionNames: poolSummary.sections.map((s) => s.name),
+      disabledSections,
+      excludedRanges: validExcludedRanges,
+    });
+    onAddToCart({
+      bookcode,
+      bookName: bookLabel || bookcode,
+      startPage: parsedStart,
+      endPage: parsedEnd,
+      problemCount,
+      filtersJson,
+      sourceLabel: activeSource?.label,
+    });
+    onClose();
   };
 
   const bgModal = isLight
@@ -295,45 +410,42 @@ export function QuizRequestModal({
 
           <QuizRequestStatusList items={Object.values(quizState.itemStatuses)} />
 
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setIsEditOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1 text-[11.5px] font-medium px-2 py-1 rounded transition-colors ${
-                isLight ? 'text-gray-600 hover:bg-gray-100' : 'text-gray-300 hover:bg-gray-800'
+          {testOnlyNotice && (
+            <div
+              className={`px-2.5 py-1.5 rounded-md text-[11px] font-medium border ${
+                isLight
+                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                  : 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
               }`}
             >
-              <span>범위·문항 수정</span>
-              {isEditOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            </button>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className={`px-3 py-1.5 rounded-md border text-xs ${
-                  isLight ? 'border-gray-300 text-gray-700 hover:bg-gray-50' : 'border-gray-700 text-gray-300 hover:bg-gray-800'
-                }`}
-              >
-                닫기
-              </button>
-              <button
-                type="button"
-                disabled={!canSubmit}
-                onClick={handleRequestClick}
-                className="px-3.5 py-1.5 rounded-md bg-emerald-600 text-white font-medium hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-              >
-                {isOverrideMode ? (
-                  <Check size={13} />
-                ) : quizState.isBusy ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Zap size={13} />
-                )}
-                {isOverrideMode ? '보완 확정' : '퀴즈 PDF 요청'}
-              </button>
+              오늘 테스트: {testOnlyNotice}
             </div>
-          </div>
+          )}
+
+          <QuizRequestModalFooter
+            state={{
+              isOverrideMode,
+              isEditOpen,
+              canSubmit,
+              isBusy: quizState.isBusy,
+              isLight,
+              showAddTodayTest: !isOverrideMode && Boolean(onAppendTodayTest),
+              addToTodayTest,
+              showAddToCart: !isOverrideMode && Boolean(onAddToCart),
+              showAddTodayTestOnly: !isOverrideMode && Boolean(onAppendTodayTest),
+              isAddingTestOnly,
+            }}
+            actions={{
+              onToggleEdit: () => setIsEditOpen((prev) => !prev),
+              onToggleAddTodayTest: handleToggleAddTodayTest,
+              onAddToCart: onAddToCart ? handleAddToCartClick : undefined,
+              onAddTodayTestOnly: onAppendTodayTest
+                ? () => void handleAddTodayTestOnlyClick()
+                : undefined,
+              onClose,
+              onSubmit: () => void handleRequestClick(),
+            }}
+          />
 
           {isEditOpen && (
             <QuizModalEditPanel
