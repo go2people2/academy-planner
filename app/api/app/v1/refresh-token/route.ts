@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import { resolveEffectiveLicenseState, type AcademyModuleLicenseRow } from '@/lib/server/hokmaLicenseService';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -24,6 +25,19 @@ function generateDeviceToken(payload: { device_id: string; academy_id: string; s
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || 'hokma-secret-key';
   const signature = crypto.createHmac('sha256', secret).update(`${header}.${body}`).digest('base64url');
   return `${header}.${body}.${signature}`;
+}
+
+function shouldAutoExtendSession(
+  modRow: (AcademyModuleLicenseRow & { auto_extend_session?: boolean | null }) | null | undefined,
+  nowMs: number
+): boolean {
+  if (!modRow || modRow.auto_extend_session !== true) return false;
+  if (modRow.status && !['active', 'trial'].includes(modRow.status)) return false;
+
+  const resolved = resolveEffectiveLicenseState(modRow, nowMs);
+  if (resolved.status === 'suspended' || resolved.status === 'expired') return false;
+
+  return true;
 }
 
 export async function POST(req: NextRequest) {
@@ -78,7 +92,14 @@ export async function POST(req: NextRequest) {
 
     // 3. 오답노트 모듈 상태 조회 (정지/만료 상태여도 기기·세션이 유효하면 access_token을 갱신해
     //    호크마노트가 license-check에서 서명된 suspended/expired 토큰을 수신할 수 있도록 허용.
-    //    실제 데이터 API 접근은 hostAuth / authHelper에서 403으로 차단됨)
+    //    단, 자동 연장(auto_extend_session)은 모듈/라이선스가 정상이고 만료 전일 때만 수행)
+    const { data: hokmaModule } = await supabaseAdmin
+      .from('academy_modules')
+      .select('status, license_status, license_expires_at, grace_period_days, auto_extend_session')
+      .eq('academy_id', device.academy_id)
+      .eq('module_code', 'hokmanote')
+      .maybeSingle();
+
     // 4. 학원 정보 조회
     const { data: academy } = await supabaseAdmin
       .from('ams_academies')
@@ -86,11 +107,18 @@ export async function POST(req: NextRequest) {
       .eq('id', device.academy_id)
       .single();
 
-    // 5. last_used_at 갱신 (슬라이딩 자동 연장 제외: 세션 만료일은 AMS 관리자가 수동 연장)
+    // 5. last_used_at 갱신 및 조건부 세션 자동 연장 (auto_extend_session = true 이고 정상 라이선스일 때만 +30일)
     const nowIso = new Date(now).toISOString();
+    const sessionUpdate: { last_used_at: string; expires_at?: string } = {
+      last_used_at: nowIso,
+    };
+    if (shouldAutoExtendSession(hokmaModule, now)) {
+      sessionUpdate.expires_at = new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString();
+    }
+
     const { error: updateErr } = await supabaseAdmin
       .from('device_sessions')
-      .update({ last_used_at: nowIso })
+      .update(sessionUpdate)
       .eq('id', session.id)
       .is('revoked_at', null);
 

@@ -25,6 +25,7 @@ export function useMasterModules(isAuthorized: boolean) {
   const [editLicenseStatus, setEditLicenseStatus] = useState<LicenseStatus>('active');
   const [editLicenseExpiresAt, setEditLicenseExpiresAt] = useState<string | null>(null);
   const [editGracePeriodDays, setEditGracePeriodDays] = useState(7);
+  const [editAutoExtendSession, setEditAutoExtendSession] = useState(false);
   const [isSavingStatus, setIsSavingStatus] = useState(false);
 
   // 설치 코드 발급 상태
@@ -109,6 +110,7 @@ export function useMasterModules(isAuthorized: boolean) {
     setEditLicenseStatus(academy.hokmanote_license?.stored_status || 'active');
     setEditLicenseExpiresAt(academy.hokmanote_license?.expires_at ?? null);
     setEditGracePeriodDays(academy.hokmanote_license?.grace_period_days ?? 7);
+    setEditAutoExtendSession(Boolean(academy.hokmanote_auto_extend_session));
     setIssuedCodeInfo(null);
     setIsModalOpen(true);
     fetchActivationCodes(academy.id);
@@ -190,6 +192,7 @@ export function useMasterModules(isAuthorized: boolean) {
           license_status: editLicenseStatus,
           license_expires_at: editLicenseExpiresAt,
           grace_period_days: editGracePeriodDays,
+          auto_extend_session: editAutoExtendSession,
         }),
       });
       const dataHokma = await resHokma.json();
@@ -211,6 +214,7 @@ export function useMasterModules(isAuthorized: boolean) {
     editLicenseStatus,
     editLicenseExpiresAt,
     editGracePeriodDays,
+    editAutoExtendSession,
     fetchModuleOverviews,
     closeModuleModal,
   ]);
@@ -481,14 +485,17 @@ export function useMasterModules(isAuthorized: boolean) {
     effectiveStatus: selectedAcademy?.hokmanote_license?.status || editLicenseStatus,
     expiresAt: editLicenseExpiresAt,
     gracePeriodDays: editGracePeriodDays,
+    autoExtendSession: editAutoExtendSession,
     onStatusChange: handleLicenseStatusSelect,
     onExpiresAtChange: setEditLicenseExpiresAt,
     onGracePeriodDaysChange: setEditGracePeriodDays,
+    onAutoExtendSessionChange: setEditAutoExtendSession,
   }), [
     editLicenseStatus,
     selectedAcademy,
     editLicenseExpiresAt,
     editGracePeriodDays,
+    editAutoExtendSession,
     handleLicenseStatusSelect,
   ]);
 

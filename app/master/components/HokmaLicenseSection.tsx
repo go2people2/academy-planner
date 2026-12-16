@@ -9,9 +9,11 @@ export interface HokmaLicenseEditorState {
   effectiveStatus: LicenseStatus;
   expiresAt: string | null;
   gracePeriodDays: number;
+  autoExtendSession: boolean;
   onStatusChange: (status: LicenseStatus) => void;
   onExpiresAtChange: (expiresAt: string | null) => void;
   onGracePeriodDaysChange: (days: number) => void;
+  onAutoExtendSessionChange: (enabled: boolean) => void;
 }
 
 interface HokmaLicenseSectionProps {

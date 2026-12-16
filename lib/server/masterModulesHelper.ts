@@ -257,6 +257,7 @@ export async function buildMasterModuleOverviews() {
       ams_status: amsStatus,
       hokmanote_status: hokmaStatus,
       hokmanote_max_devices: hokmaMaxDevices,
+      hokmanote_auto_extend_session: Boolean(acModules.hokmanote?.auto_extend_session),
       hokmanote_license: {
         status: resolvedLicense.status,
         stored_status: resolvedLicense.storedStatus,

@@ -327,9 +327,20 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                             const dDay = auth.days_remaining;
                             return (
                               <div className="space-y-0.5">
-                                <span className="px-1.5 py-0.2 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[9px] font-bold inline-block">
-                                  만료 임박 (D-{dDay})
-                                </span>
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  <span className="px-1.5 py-0.2 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[9px] font-bold inline-block">
+                                    만료 임박 (D-{dDay})
+                                  </span>
+                                  <span
+                                    className={`px-1 py-0.2 rounded-[2px] text-[9px] font-bold border ${
+                                      ac.hokmanote_auto_extend_session
+                                        ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                        : 'bg-white/5 text-gray-400 border-white/10'
+                                    }`}
+                                  >
+                                    {ac.hokmanote_auto_extend_session ? '자동' : '수동'}
+                                  </span>
+                                </div>
                                 <span className="text-[10px] text-amber-300 font-mono block">
                                   {formattedDate}
                                 </span>
@@ -340,9 +351,20 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                           // auth.status === 'active' (정상)
                           return (
                             <div className="space-y-0.5">
-                              <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold inline-block">
-                                정상 (D-{auth.days_remaining})
-                              </span>
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold inline-block">
+                                  정상 (D-{auth.days_remaining})
+                                </span>
+                                <span
+                                  className={`px-1 py-0.2 rounded-[2px] text-[9px] font-bold border ${
+                                    ac.hokmanote_auto_extend_session
+                                      ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                      : 'bg-white/5 text-gray-400 border-white/10'
+                                  }`}
+                                >
+                                  {ac.hokmanote_auto_extend_session ? '자동' : '수동'}
+                                </span>
+                              </div>
                               <span className="text-[10px] text-gray-300 font-mono block">
                                 {formattedDate}
                               </span>

@@ -39,6 +39,7 @@ export async function PATCH(req: NextRequest) {
       license_status,
       license_expires_at,
       grace_period_days,
+      auto_extend_session,
     } = body;
 
     if (!academy_id || !module_code || !status) {
@@ -63,6 +64,10 @@ export async function PATCH(req: NextRequest) {
 
     if (typeof max_devices === 'number' && max_devices > 0) {
       upsertData.max_devices = max_devices;
+    }
+
+    if (module_code === 'hokmanote' && typeof auto_extend_session === 'boolean') {
+      upsertData.auto_extend_session = auto_extend_session;
     }
 
     if (module_code === 'hokmanote' && license_status !== undefined) {

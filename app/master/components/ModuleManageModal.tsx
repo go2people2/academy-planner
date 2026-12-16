@@ -155,7 +155,7 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-white/5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-white/5">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-gray-400 font-bold">HokmaNote 허용 기기 수:</span>
                 <input
@@ -167,6 +167,18 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
                   className="w-14 bg-black/60 border border-white/10 rounded-sm py-1 px-2 text-xs text-center font-bold"
                 />
                 <span className="text-[10px] text-gray-500">대</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-gray-400 font-bold">기기 세션 연장:</span>
+                <select
+                  value={hokmaLicenseEditor.autoExtendSession ? 'auto' : 'manual'}
+                  onChange={(e) => hokmaLicenseEditor.onAutoExtendSessionChange(e.target.value === 'auto')}
+                  className="bg-black/60 border border-white/10 rounded-sm py-1 px-2 text-xs text-white font-bold outline-none focus:border-blue-500"
+                >
+                  <option value="manual">수동 연장 (기본)</option>
+                  <option value="auto">자동 연장 (+30일)</option>
+                </select>
               </div>
             </div>
 

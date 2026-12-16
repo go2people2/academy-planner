@@ -40,6 +40,7 @@ export interface AcademyModule {
   license_status?: LicenseStatus;
   license_expires_at?: string | null;
   grace_period_days?: number;
+  auto_extend_session?: boolean;
   plan_code?: string;
   max_devices: number;
   trial_ends_at?: string | null;
@@ -100,6 +101,7 @@ export interface AcademyModuleOverview {
   ams_status: ModuleStatus;
   hokmanote_status: ModuleStatus;
   hokmanote_max_devices: number;
+  hokmanote_auto_extend_session: boolean;
   hokmanote_license?: {
     status: LicenseStatus;
     stored_status: LicenseStatus;
