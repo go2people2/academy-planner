@@ -570,6 +570,8 @@ export default function MasterDashboard() {
                   <tbody>
                     {academies.map((ac) => {
                       const isAcSuspended = ac.operation_settings?.is_suspended === true;
+                      const moduleInfo = moduleOverviews.find((m) => m.id === ac.id);
+                      const isAmsDisabled = moduleInfo?.ams_status === 'inactive' || moduleInfo?.ams_status === 'suspended';
                       return (
                         <tr key={ac.id} className={`border-b transition-all font-bold group ${
                           isAcSuspended 
@@ -627,10 +629,19 @@ export default function MasterDashboard() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleWarpToAcademy(ac.id, ac.slug)}
-                                className="px-2.5 py-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-[9px] font-black uppercase tracking-wider rounded-[2px] transition-all shadow-md shadow-purple-900/10"
+                                disabled={isAmsDisabled}
+                                onClick={() => {
+                                  if (isAmsDisabled) return;
+                                  handleWarpToAcademy(ac.id, ac.slug);
+                                }}
+                                title={isAmsDisabled ? 'AMS 미사용(오답노트 전용) 학원은 AMS에 접속할 수 없습니다.' : 'AMS 대시보드 접속'}
+                                className={
+                                  isAmsDisabled
+                                    ? 'px-2.5 py-1 bg-white/5 text-gray-500 border border-white/5 text-[9px] font-black uppercase tracking-wider rounded-[2px] cursor-not-allowed'
+                                    : 'px-2.5 py-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-[9px] font-black uppercase tracking-wider rounded-[2px] transition-all shadow-md shadow-purple-900/10'
+                                }
                               >
-                                접속
+                                {isAmsDisabled ? 'AMS 미사용' : '접속'}
                               </button>
                             </div>
                           </td>

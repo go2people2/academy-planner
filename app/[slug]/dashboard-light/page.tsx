@@ -451,8 +451,16 @@ export default function DashboardPage() {
         const normalizedSlug = (Array.isArray(slug) ? slug[0] : slug || '').toLowerCase();
         const { data: acData } = await supabase.from('ams_academies').select('*').eq('slug', normalizedSlug).maybeSingle();
         if (acData) {
+          let amsStatus = 'active';
+          try {
+            const modRes = await fetch(`/api/academy?academy_id=${acData.id}`);
+            if (modRes.ok) {
+              const modJson = await modRes.json();
+              if (modJson?.ams_status) amsStatus = modJson.ams_status;
+            }
+          } catch {}
           const announcements = { monthly: '', weekly: '', daily: '', ...(acData.announcements || {}) };
-          const enrichedAcademy = { ...acData, announcements };
+          const enrichedAcademy = { ...acData, announcements, ams_status: amsStatus };
           setAcademy(enrichedAcademy);
           currentAcademy = enrichedAcademy;
           currentTeachers = await fetchTeachers(acData.id);
@@ -461,8 +469,16 @@ export default function DashboardPage() {
         // 백그라운드 갱신 시 최신 학원 정보 가져오기 (주안점 등 동기화 위해)
         const { data: acData } = await supabase.from('ams_academies').select('*').eq('id', currentAcademy.id).maybeSingle();
         if (acData) {
+           let amsStatus = currentAcademy.ams_status || 'active';
+           try {
+             const modRes = await fetch(`/api/academy?academy_id=${acData.id}`);
+             if (modRes.ok) {
+               const modJson = await modRes.json();
+               if (modJson?.ams_status) amsStatus = modJson.ams_status;
+             }
+           } catch {}
            const announcements = { monthly: '', weekly: '', daily: '', ...(acData.announcements || {}) };
-           const enrichedAcademy = { ...acData, announcements };
+           const enrichedAcademy = { ...acData, announcements, ams_status: amsStatus };
            setAcademy(enrichedAcademy);
            currentAcademy = enrichedAcademy;
         }
@@ -2406,6 +2422,37 @@ const saveTodaySession = useCallback(async (studentId: string, sessionData: Part
             본 지점은 현재 서비스 이용이 잠시 중지되었습니다.<br />
             구독 갱신 또는 설정 점검 중이오니, 자세한 사항은 시스템 마스터 관리자에게 문의해 주세요.
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (academy?.ams_status === 'inactive' || academy?.ams_status === 'suspended') {
+    return (
+      <div className="min-h-screen bg-[#fbfbfa] flex items-center justify-center font-sans p-6 text-[#37352f] text-xs">
+        <div className="text-center space-y-6 max-w-sm bg-white border border-amber-500/30 p-8 rounded-[4px] shadow-sm">
+          <div className="w-14 h-14 rounded-full bg-amber-500/10 flex items-center justify-center border border-amber-500/30 text-amber-600 mx-auto">
+            <AlertTriangle size={28} />
+          </div>
+          <div>
+            <h2 className="text-sm font-black uppercase tracking-widest text-[#37352f]">
+              {academy.ams_status === 'suspended' ? 'AMS 이용이 중지되었습니다' : 'AMS 미사용 학원입니다'}
+            </h2>
+            <p className="text-[10px] text-[#37352f]/50 font-bold uppercase mt-1">AMS Module Inactive</p>
+          </div>
+          <p className="text-[11px] text-[#37352f]/70 leading-relaxed font-bold">
+            <span className="text-[#37352f]">{academy.academy_name}</span> 지점은 현재 AMS 학원 플래너가 비활성화되어 있습니다.<br />
+            오답노트 전용 학원이거나 AMS 이용 권한이 없는 상태입니다.
+          </p>
+          {currentUser?.role === 'master' && (
+            <button
+              type="button"
+              onClick={() => router.push('/master')}
+              className="px-4 py-2 bg-[#37352f] hover:bg-[#37352f]/90 rounded-[2px] text-xs font-bold text-white transition-colors"
+            >
+              마스터 페이지로 돌아가기
+            </button>
+          )}
         </div>
       </div>
     );

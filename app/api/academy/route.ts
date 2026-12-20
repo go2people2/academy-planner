@@ -13,6 +13,47 @@ const supabaseAdmin = createClient(
   }
 );
 
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const academyId = searchParams.get('academy_id')?.trim();
+    const slug = searchParams.get('slug')?.trim().toLowerCase();
+
+    if (!academyId && !slug) {
+      return NextResponse.json({ success: false, error: 'academy_id 또는 slug가 필요합니다.' }, { status: 400 });
+    }
+
+    let targetAcademyId = academyId || null;
+    if (!targetAcademyId && slug) {
+      const { data: ac } = await supabaseAdmin
+        .from('ams_academies')
+        .select('id')
+        .eq('slug', slug)
+        .maybeSingle();
+      if (!ac) {
+        return NextResponse.json({ success: false, error: '학원을 찾을 수 없습니다.' }, { status: 404 });
+      }
+      targetAcademyId = ac.id;
+    }
+
+    const { data: amsMod } = await supabaseAdmin
+      .from('academy_modules')
+      .select('status')
+      .eq('academy_id', targetAcademyId)
+      .eq('module_code', 'ams')
+      .maybeSingle();
+
+    return NextResponse.json({
+      success: true,
+      academy_id: targetAcademyId,
+      ams_status: amsMod?.status || 'active',
+    });
+  } catch (err: any) {
+    console.error('[API] GET /api/academy failed:', err?.message);
+    return NextResponse.json({ success: false, error: '학원 모듈 상태 조회 중 오류가 발생했습니다.' }, { status: 500 });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     // 1. Authorization 헤더 검증을 통한 세션 유저 식별
