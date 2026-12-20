@@ -19,9 +19,9 @@ import { HokmaMailDraftModal } from './HokmaMailDraftModal';
 
 interface HokmaActivationSectionProps {
   academy: AcademyModuleOverview;
-  issuedCodeInfo: { code: string; expires_at: string; prefix: string } | null;
+  issuedCodeInfo: { code: string; expires_at: string; prefix: string; module_code?: 'hokmanote' | 'amf' } | null;
   isIssuingCode: boolean;
-  onIssueCode: (forceReissue?: boolean, expectedActiveCodeId?: string) => void;
+  onIssueCode: (forceReissue?: boolean, expectedActiveCodeId?: string, moduleCode?: 'hokmanote' | 'amf') => void;
   activationCodes: ActivationCode[];
   isLoadingCodes: boolean;
   isRevokingCodeId: string | null;
@@ -68,10 +68,19 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
 }) => {
   const [copiedState, setCopiedState] = useState<string | null>(null);
   const [isMailModalOpen, setIsMailModalOpen] = useState(false);
+  const [selectedCodeModule, setSelectedCodeModule] = useState<'hokmanote' | 'amf'>('hokmanote');
+
+  const filteredCodes = activationCodes.filter(
+    (c) => (c.module_code === 'amf' ? 'amf' : 'hokmanote') === selectedCodeModule
+  );
+  const currentIssuedInfo =
+    issuedCodeInfo && (issuedCodeInfo.module_code || 'hokmanote') === selectedCodeModule
+      ? issuedCodeInfo
+      : null;
 
   // 현재 유효한(issued & 미만료) 최신 코드 찾기
   const now = Date.now();
-  const activeCode = activationCodes.find(
+  const activeCode = filteredCodes.find(
     (c) => c.status === 'issued' && new Date(c.expires_at).getTime() > now
   );
 
@@ -88,8 +97,8 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
       handleCopyText(`code-${codeItem.id}`, codeItem.plain_code);
       return;
     }
-    if (issuedCodeInfo?.code && codeItem.code_prefix === issuedCodeInfo.prefix) {
-      handleCopyText(`code-${codeItem.id}`, issuedCodeInfo.code);
+    if (currentIssuedInfo?.code && codeItem.code_prefix === currentIssuedInfo.prefix) {
+      handleCopyText(`code-${codeItem.id}`, currentIssuedInfo.code);
       return;
     }
 
@@ -101,8 +110,8 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
 
   // 상단 카드 복사 액션
   const handleActiveCardCopy = async () => {
-    if (issuedCodeInfo?.code) {
-      handleCopyText('active-card-code', issuedCodeInfo.code);
+    if (currentIssuedInfo?.code) {
+      handleCopyText('active-card-code', currentIssuedInfo.code);
       return;
     }
     if (activeCode) {
@@ -117,7 +126,7 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
       return;
     }
 
-    let targetCode = issuedCodeInfo?.code || activeCode?.plain_code;
+    let targetCode = currentIssuedInfo?.code || activeCode?.plain_code;
     if (!targetCode && activeCode) {
       targetCode = (await onRevealCode(activeCode.id)) || '';
     }
@@ -127,8 +136,9 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
       return;
     }
 
-    const expiresKst = formatKstDateTime(issuedCodeInfo?.expires_at || activeCode?.expires_at || '');
-    const noticeText = `[HokmaNote 설치 안내]
+    const expiresKst = formatKstDateTime(currentIssuedInfo?.expires_at || activeCode?.expires_at || '');
+    const productLabel = selectedCodeModule === 'amf' ? 'AMF' : 'HokmaNote';
+    const noticeText = `[${productLabel} 설치 안내]
 - 학원명: ${academy.academy_name}
 - 다운로드 링크: ${installUrl}
 - 설치 코드: ${targetCode}
@@ -140,30 +150,56 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
 
   // 메일 초안에 전달할 코드 값
   const currentDisplayCode =
-    issuedCodeInfo?.code ||
+    currentIssuedInfo?.code ||
     activeCode?.plain_code ||
     (activeCode ? `${activeCode.code_prefix}-****-****-****` : '');
 
   const currentExpiresKst = formatKstDateTime(
-    issuedCodeInfo?.expires_at || activeCode?.expires_at || new Date().toISOString()
+    currentIssuedInfo?.expires_at || activeCode?.expires_at || new Date().toISOString()
   );
 
   return (
     <div className="space-y-4 bg-white/[0.02] border border-white/5 p-4 rounded-sm">
       {/* 섹션 타이틀 및 발급 버튼 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <KeyRound size={15} className="text-amber-400" />
-          <span className="text-[11px] font-black uppercase tracking-wider text-gray-200">
-            2. HokmaNote Mac 설치 코드 발급 및 관리
-          </span>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <KeyRound size={15} className="text-amber-400" />
+            <span className="text-[11px] font-black uppercase tracking-wider text-gray-200">
+              2. Mac 설치 코드 발급 및 관리
+            </span>
+          </div>
+          <div className="flex items-center bg-black/50 border border-white/10 rounded-sm p-0.5 text-[10px] font-bold">
+            <button
+              type="button"
+              onClick={() => setSelectedCodeModule('hokmanote')}
+              className={`px-2 py-0.5 rounded-[2px] transition-colors ${
+                selectedCodeModule === 'hokmanote'
+                  ? 'bg-amber-500 text-black'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              HokmaNote (HN-)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedCodeModule('amf')}
+              className={`px-2 py-0.5 rounded-[2px] transition-colors ${
+                selectedCodeModule === 'amf'
+                  ? 'bg-cyan-500 text-black'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              AMF (AMF-)
+            </button>
+          </div>
         </div>
 
         {/* 발급/재발급 액션 버튼 */}
         <div className="flex items-center gap-2">
           {activeCode ? (
             <button
-              onClick={() => onIssueCode(true, activeCode.id)}
+              onClick={() => onIssueCode(true, activeCode.id, selectedCodeModule)}
               disabled={isIssuingCode}
               className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-sm text-[11px] font-bold transition-all flex items-center gap-1"
               title="기존 유효 코드를 즉시 폐기하고 새 코드를 발급합니다."
@@ -173,12 +209,16 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
             </button>
           ) : (
             <button
-              onClick={() => onIssueCode(false)}
+              onClick={() => onIssueCode(false, undefined, selectedCodeModule)}
               disabled={isIssuingCode}
-              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-black rounded-sm text-[11px] font-black transition-all flex items-center gap-1 shadow-sm disabled:opacity-50"
+              className={`px-2.5 py-1 rounded-sm text-[11px] font-black transition-all flex items-center gap-1 shadow-sm disabled:opacity-50 ${
+                selectedCodeModule === 'amf'
+                  ? 'bg-cyan-500 hover:bg-cyan-400 text-black'
+                  : 'bg-amber-500 hover:bg-amber-400 text-black'
+              }`}
             >
               {isIssuingCode ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
-              <span>신규 오답노트 설치 코드 발급</span>
+              <span>{selectedCodeModule === 'amf' ? '신규 AMF 설치 코드 발급' : '신규 오답노트 설치 코드 발급'}</span>
             </button>
           )}
         </div>
@@ -213,7 +253,7 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
       </div>
 
       {/* 💡 유효 활성 코드 카드 (현재 유효한 코드가 있거나 방금 발급된 경우) */}
-      {(issuedCodeInfo || activeCode) && (
+      {(currentIssuedInfo || activeCode) && (
         <div className="p-4 bg-black/80 border border-amber-500/40 rounded-sm space-y-3 shadow-lg">
           <div className="flex items-center justify-between">
             <span className="text-[11px] text-amber-400 font-black uppercase tracking-wider flex items-center gap-1.5">
@@ -221,18 +261,18 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
               <span>현재 사용 가능한 설치 코드 (1회성)</span>
             </span>
             <span className="text-[10px] text-gray-400 font-medium">
-              만료: {formatKstDateTime(issuedCodeInfo?.expires_at || activeCode?.expires_at || '')}
+              만료: {formatKstDateTime(currentIssuedInfo?.expires_at || activeCode?.expires_at || '')}
             </span>
           </div>
 
           {/* 코드 표시 및 개별 복사 */}
           <div className="flex items-center justify-between bg-black/90 p-3 rounded border border-white/10 gap-3">
             <code className="text-base font-mono font-black text-amber-300 tracking-wider select-all">
-              {issuedCodeInfo?.code || activeCode?.plain_code || activeCode?.code_masked || 'HN-****-****-****-****'}
+              {currentIssuedInfo?.code || activeCode?.plain_code || activeCode?.code_masked || (selectedCodeModule === 'amf' ? 'AMF-****-****-****-****' : 'HN-****-****-****-****')}
             </code>
             <div className="flex items-center gap-1.5 shrink-0">
               {/* 원문이 아직 복호화되지 않은 경우 복호화 보기 버튼 */}
-              {!issuedCodeInfo?.code && !activeCode?.plain_code && activeCode?.can_reveal && (
+              {!currentIssuedInfo?.code && !activeCode?.plain_code && activeCode?.can_reveal && (
                 <button
                   onClick={() => activeCode && onRevealCode(activeCode.id)}
                   disabled={revealingCodeId === activeCode?.id}
@@ -302,18 +342,18 @@ export const HokmaActivationSection: React.FC<HokmaActivationSectionProps> = ({
       <div className="pt-2 border-t border-white/5 space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-            발급 이력 ({activationCodes.length}건)
+            발급 이력 ({filteredCodes.length}건)
           </span>
           {isLoadingCodes && <Loader2 size={11} className="animate-spin text-gray-500" />}
         </div>
 
-        {activationCodes.length === 0 ? (
+        {filteredCodes.length === 0 ? (
           <div className="py-3 text-center text-[10.5px] text-gray-500 bg-black/30 rounded border border-white/[0.03]">
             발급된 설치 코드가 없습니다.
           </div>
         ) : (
           <div className="space-y-1.5 max-h-44 overflow-y-auto custom-scrollbar-v pr-1">
-            {activationCodes.map((codeItem) => {
+            {filteredCodes.map((codeItem) => {
               const isIssued = codeItem.status === 'issued';
               const isUsed = codeItem.status === 'used';
               const isExpired = codeItem.status === 'expired';

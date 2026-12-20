@@ -46,7 +46,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: '필수 파라미터가 누락되었습니다.' }, { status: 400 });
     }
 
-    if (!['ams', 'hokmanote'].includes(module_code)) {
+    if (!['ams', 'hokmanote', 'amf'].includes(module_code)) {
       return NextResponse.json({ success: false, error: '유효하지 않은 모듈 코드입니다.' }, { status: 400 });
     }
 
@@ -66,11 +66,13 @@ export async function PATCH(req: NextRequest) {
       upsertData.max_devices = max_devices;
     }
 
+    const isLicensedAppModule = module_code === 'hokmanote' || module_code === 'amf';
+
     if (module_code === 'hokmanote' && typeof auto_extend_session === 'boolean') {
       upsertData.auto_extend_session = auto_extend_session;
     }
 
-    if (module_code === 'hokmanote' && license_status !== undefined) {
+    if (isLicensedAppModule && license_status !== undefined) {
       const validation = validateLicenseUpdateInput({
         license_status,
         license_expires_at,
@@ -90,7 +92,7 @@ export async function PATCH(req: NextRequest) {
       } else if (validation.data.license_status === 'suspended') {
         upsertData.status = 'suspended';
       }
-    } else if (module_code === 'hokmanote' && status === 'suspended') {
+    } else if (isLicensedAppModule && status === 'suspended') {
       upsertData.license_status = 'suspended';
     }
 

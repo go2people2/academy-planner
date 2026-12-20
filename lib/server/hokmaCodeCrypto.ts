@@ -12,10 +12,11 @@ export const REJECTION_LIMIT = Math.floor(256 / SAFE_CHARS_LEN) * SAFE_CHARS_LEN
 
 /**
  * 암호학적으로 안전한 무편향(Unbiased) 16자리 난수 코드를 생성합니다.
- * 형식: HN-XXXX-XXXX-XXXX-XXXX
+ * - hokmanote: HN-XXXX-XXXX-XXXX-XXXX
+ * - amf: AMF-XXXX-XXXX-XXXX-XXXX
  * 경우의 수: 31^16 ≈ 8.71 × 10^23
  */
-export function generateHokmaActivationCode(): {
+export function generateActivationCode(moduleCode: 'hokmanote' | 'amf' = 'hokmanote'): {
   rawCode: string;
   codePrefix: string;
 } {
@@ -35,10 +36,18 @@ export function generateHokmaActivationCode(): {
   const part3 = chars.slice(8, 12).join('');
   const part4 = chars.slice(12, 16).join('');
 
-  const rawCode = `HN-${part1}-${part2}-${part3}-${part4}`;
-  const codePrefix = `HN-${part1}`;
+  const prefix = moduleCode === 'amf' ? 'AMF' : 'HN';
+  const rawCode = `${prefix}-${part1}-${part2}-${part3}-${part4}`;
+  const codePrefix = `${prefix}-${part1}`;
 
   return { rawCode, codePrefix };
+}
+
+export function generateHokmaActivationCode(): {
+  rawCode: string;
+  codePrefix: string;
+} {
+  return generateActivationCode('hokmanote');
 }
 
 /**
@@ -50,22 +59,31 @@ export function normalizeHokmaActivationCode(code: string): string {
   if (!code) return '';
   const trimmed = code.trim().toUpperCase();
   
-  // 이미 표준 포맷(HN-XXXX-XXXX-XXXX-XXXX 또는 HN-XXXX-XXXX)인 경우 대문자 트리밍 유지
-  if (/^HN(-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}){2,4}$/.test(trimmed)) {
+  // 이미 표준 포맷(HN-XXXX-... 또는 AMF-XXXX-...)인 경우 대문자 트리밍 유지
+  if (/^(HN|AMF)(-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}){2,4}$/.test(trimmed)) {
     return trimmed;
   }
 
   // 💡 안전한 재포맷팅: 잘못된 문자를 임의로 삭제하지 않고,
-  // 오직 공백과 하이픈만 제거했을 때 전체 문자가 정확히 유효한 집합(HN + 8자리 또는 16자리)인 경우에만 하이픈을 표준 삽입합니다.
+  // 오직 공백과 하이픈만 제거했을 때 전체 문자가 정확히 유효한 집합(HN/AMF + 8자리 또는 16자리)인 경우에만 하이픈을 표준 삽입합니다.
   const withoutSeparators = trimmed.replace(/[-\s]/g, '');
-  const isValidLegacyAlphanumeric = /^HN[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/.test(withoutSeparators);
-  const isValidNewAlphanumeric = /^HN[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{16}$/.test(withoutSeparators);
+  const isValidLegacyHn = /^HN[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/.test(withoutSeparators);
+  const isValidNewHn = /^HN[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{16}$/.test(withoutSeparators);
+  const isValidAmf = /^AMF[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{16}$/.test(withoutSeparators);
 
-  if (isValidLegacyAlphanumeric || isValidNewAlphanumeric) {
+  if (isValidLegacyHn || isValidNewHn) {
     const body = withoutSeparators.substring(2);
     const chunks = body.match(/.{1,4}/g);
     if (chunks) {
       return `HN-${chunks.join('-')}`;
+    }
+  }
+
+  if (isValidAmf) {
+    const body = withoutSeparators.substring(3);
+    const chunks = body.match(/.{1,4}/g);
+    if (chunks) {
+      return `AMF-${chunks.join('-')}`;
     }
   }
 

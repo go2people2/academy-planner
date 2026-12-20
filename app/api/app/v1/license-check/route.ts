@@ -50,10 +50,10 @@ export async function GET(req: NextRequest) {
 
     const { device_id, academy_id } = tokenCheck.payload;
 
-    // 1. 기기 상태 검증
+    // 1. 기기 상태 검증 및 DB 기반 module_code 판정
     const { data: device, error: devErr } = await supabaseAdmin
       .from('academy_devices')
-      .select('id, status, revoked_at')
+      .select('id, module_code, status, revoked_at')
       .eq('id', device_id)
       .maybeSingle();
 
@@ -68,19 +68,21 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const deviceModuleCode: 'hokmanote' | 'amf' = device.module_code === 'amf' ? 'amf' : 'hokmanote';
+
     // 2. 모듈 라이선스 상태 조회 및 서명 토큰 발급 (만료/정지 상태도 HTTP 200 반환)
     const { data: mod } = await supabaseAdmin
       .from('academy_modules')
       .select('status, license_status, license_expires_at, grace_period_days')
       .eq('academy_id', academy_id)
-      .eq('module_code', 'hokmanote')
+      .eq('module_code', deviceModuleCode)
       .maybeSingle();
 
     const nowMs = Date.now();
     const licenseInfo = buildSignedLicenseResponse({
       academyId: academy_id,
       deviceId: device_id,
-      modRow: mod,
+      modRow: mod || (deviceModuleCode === 'amf' ? { status: 'inactive' } : mod),
       nowMs,
     });
 
@@ -92,6 +94,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      app_type: deviceModuleCode,
       status: licenseInfo.status,
       grace_period_days: licenseInfo.grace_period_days,
       server_time: formatUtcIsoSeconds(new Date(nowMs)),

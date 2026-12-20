@@ -9,15 +9,16 @@ export interface HokmaLicenseEditorState {
   effectiveStatus: LicenseStatus;
   expiresAt: string | null;
   gracePeriodDays: number;
-  autoExtendSession: boolean;
+  autoExtendSession?: boolean;
   onStatusChange: (status: LicenseStatus) => void;
   onExpiresAtChange: (expiresAt: string | null) => void;
   onGracePeriodDaysChange: (days: number) => void;
-  onAutoExtendSessionChange: (enabled: boolean) => void;
+  onAutoExtendSessionChange?: (enabled: boolean) => void;
 }
 
 interface HokmaLicenseSectionProps {
   editor: HokmaLicenseEditorState;
+  title?: string;
 }
 
 function toKstDateInputValue(isoString: string | null): string {
@@ -64,7 +65,10 @@ function formatKstPreview(isoString: string | null): string {
   return `${kst} (KST) / ${isoString}`;
 }
 
-export const HokmaLicenseSection: React.FC<HokmaLicenseSectionProps> = ({ editor }) => {
+export const HokmaLicenseSection: React.FC<HokmaLicenseSectionProps> = ({
+  editor,
+  title = 'HokmaNote 원격 라이선스 (Ed25519 서명)',
+}) => {
   const {
     status,
     effectiveStatus,
@@ -83,7 +87,7 @@ export const HokmaLicenseSection: React.FC<HokmaLicenseSectionProps> = ({ editor
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1.5">
           <KeyRound size={13} />
-          <span>HokmaNote 원격 라이선스 (Ed25519 서명)</span>
+          <span>{title}</span>
         </span>
         {isAutoExpired && (
           <span className="px-2 py-0.5 rounded-[2px] bg-red-500/15 text-red-400 border border-red-500/30 text-[10px] font-bold">

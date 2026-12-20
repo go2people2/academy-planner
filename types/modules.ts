@@ -1,4 +1,4 @@
-export type ModuleCode = 'ams' | 'hokmanote';
+export type ModuleCode = 'ams' | 'hokmanote' | 'amf';
 
 export type LicenseStatus = 'trial' | 'active' | 'expired' | 'suspended';
 
@@ -92,6 +92,22 @@ export interface AcademyAdminAccount {
   name: string;
 }
 
+export interface ModuleLicenseOverview {
+  status: LicenseStatus;
+  stored_status: LicenseStatus;
+  expires_at: string | null;
+  grace_period_days: number;
+}
+
+export interface DeviceAuthSummary {
+  status: DeviceAuthStatus;
+  earliest_expires_at?: string | null;
+  days_remaining?: number | null;
+  total_devices: number;
+  active_devices: number;
+  expired_devices: number;
+}
+
 export interface AcademyModuleOverview {
   id: string;
   academy_name: string;
@@ -102,23 +118,17 @@ export interface AcademyModuleOverview {
   hokmanote_status: ModuleStatus;
   hokmanote_max_devices: number;
   hokmanote_auto_extend_session: boolean;
-  hokmanote_license?: {
-    status: LicenseStatus;
-    stored_status: LicenseStatus;
-    expires_at: string | null;
-    grace_period_days: number;
-  };
+  hokmanote_license?: ModuleLicenseOverview;
   active_device_count: number;
   registered_devices: AcademyDevice[];
   is_legacy_installation: boolean; // 기존 .env 설치본 여부
-  device_auth_summary?: {
-    status: DeviceAuthStatus;
-    earliest_expires_at?: string | null;
-    days_remaining?: number | null;
-    total_devices: number;
-    active_devices: number;
-    expired_devices: number;
-  };
+  device_auth_summary?: DeviceAuthSummary;
+  amf_status: ModuleStatus;
+  amf_max_devices: number;
+  amf_license?: ModuleLicenseOverview;
+  amf_active_device_count: number;
+  amf_registered_devices: AcademyDevice[];
+  amf_device_auth_summary?: DeviceAuthSummary;
   latest_activity: {
     source: 'AMS' | 'HokmaNote' | 'none';
     timestamp?: string;

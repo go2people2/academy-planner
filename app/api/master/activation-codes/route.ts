@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import {
-  generateHokmaActivationCode,
+  generateActivationCode,
   hashHokmaActivationCode,
   encryptActivationCode,
   isCodeEncryptionConfigured,
@@ -63,8 +63,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: '학원 ID가 필요합니다.' }, { status: 400 });
     }
 
-    if (module_code !== 'hokmanote') {
-      return NextResponse.json({ success: false, error: '설치 코드는 현재 HokmaNote 모듈만 지원합니다.' }, { status: 400 });
+    if (!['hokmanote', 'amf'].includes(module_code)) {
+      return NextResponse.json({ success: false, error: '설치 코드는 현재 HokmaNote 및 AMF 모듈만 지원합니다.' }, { status: 400 });
     }
 
     // 💡 필수 Pepper(서비스 롤 키) 환경변수 사전 검증
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     // 💡 무편향 16자리 안전 코드 생성 (최대 5회 중복 충돌 재시도)
     let selectedCode: { rawCode: string; codePrefix: string; codeHash: string } | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const candidate = generateHokmaActivationCode();
+      const candidate = generateActivationCode(module_code as 'hokmanote' | 'amf');
       const codeHash = hashHokmaActivationCode(candidate.rawCode);
 
       const { data: existing } = await supabaseAdmin
@@ -285,11 +285,12 @@ export async function GET(req: NextRequest) {
       const canReveal = currentStatus === 'issued' && !isTimeExpired && hasEncryptedData;
 
       // 💡 암호문, IV, AuthTag 필드는 제거하고 안전한 메타데이터만 전송
+      const fallbackPrefix = c.module_code === 'amf' ? 'AMF-****' : 'HN-****';
       return {
         id: c.id,
         module_code: c.module_code,
         code_prefix: c.code_prefix,
-        code_masked: `${c.code_prefix || 'HN-****'}-****-****-****`,
+        code_masked: `${c.code_prefix || fallbackPrefix}-****-****-****`,
         status: currentStatus,
         expires_at: c.expires_at,
         used_at: c.used_at,

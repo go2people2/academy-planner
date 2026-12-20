@@ -7,6 +7,7 @@ import { X, ShieldCheck, Loader2 } from 'lucide-react';
 import { HokmaActivationSection } from './HokmaActivationSection';
 import { RegisteredDevicesSection } from './RegisteredDevicesSection';
 import { HokmaLicenseSection, HokmaLicenseEditorState } from './HokmaLicenseSection';
+import type { AmfModuleEditorState } from '../hooks/useMasterModules';
 
 interface ModuleManageModalProps {
   academy: AcademyModuleOverview | null;
@@ -19,11 +20,12 @@ interface ModuleManageModalProps {
   editHokmaMaxDevices: number;
   onEditHokmaMaxDevicesChange: (count: number) => void;
   hokmaLicenseEditor: HokmaLicenseEditorState;
+  amfEditor?: AmfModuleEditorState;
   isSavingStatus: boolean;
   onSaveStatus: () => void;
-  issuedCodeInfo: { code: string; expires_at: string; prefix: string } | null;
+  issuedCodeInfo: { code: string; expires_at: string; prefix: string; module_code?: 'hokmanote' | 'amf' } | null;
   isIssuingCode: boolean;
-  onIssueCode: (forceReissue?: boolean, expectedActiveCodeId?: string) => void;
+  onIssueCode: (forceReissue?: boolean, expectedActiveCodeId?: string, moduleCode?: 'hokmanote' | 'amf') => void;
   activationCodes: ActivationCode[];
   isLoadingCodes: boolean;
   isRevokingCodeId: string | null;
@@ -49,6 +51,7 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
   editHokmaMaxDevices,
   onEditHokmaMaxDevicesChange,
   hokmaLicenseEditor,
+  amfEditor,
   isSavingStatus,
   onSaveStatus,
   issuedCodeInfo,
@@ -173,7 +176,7 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
                 <span className="text-[10px] text-gray-400 font-bold">기기 세션 연장:</span>
                 <select
                   value={hokmaLicenseEditor.autoExtendSession ? 'auto' : 'manual'}
-                  onChange={(e) => hokmaLicenseEditor.onAutoExtendSessionChange(e.target.value === 'auto')}
+                  onChange={(e) => hokmaLicenseEditor.onAutoExtendSessionChange?.(e.target.value === 'auto')}
                   className="bg-black/60 border border-white/10 rounded-sm py-1 px-2 text-xs text-white font-bold outline-none focus:border-blue-500"
                 >
                   <option value="manual">수동 연장 (기본)</option>
@@ -183,6 +186,50 @@ export const ModuleManageModal: React.FC<ModuleManageModalProps> = ({
             </div>
 
             <HokmaLicenseSection editor={hokmaLicenseEditor} />
+
+            {/* AMF 영상 서버 권한 및 기기 수 제한 */}
+            {amfEditor && (
+              <div className="space-y-3 pt-3 border-t border-white/10">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 font-bold block">AMF 영상 서버</label>
+                    <select
+                      value={amfEditor.status}
+                      onChange={(e) => amfEditor.onStatusChange(e.target.value as ModuleStatus)}
+                      className="w-full bg-black/60 border border-white/10 rounded-sm py-2 px-2.5 text-xs text-white outline-none focus:border-cyan-500 font-bold"
+                    >
+                      <option value="inactive">❌ 미사용 (OFF)</option>
+                      <option value="active">✅ 정상 사용 (Active)</option>
+                      <option value="pending_setup">⏳ 설치 대기 (Pending)</option>
+                      <option value="trial">🎁 체험 사용 (Trial)</option>
+                      <option value="grace">⚠️ 유예 사용 (Grace)</option>
+                      <option value="suspended">⏸️ 이용 중지 (Suspended)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 font-bold block">AMF 허용 기기 수 (별도 제한)</label>
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={amfEditor.maxDevices}
+                        onChange={(e) => amfEditor.onMaxDevicesChange(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="w-16 bg-black/60 border border-white/10 rounded-sm py-1.5 px-2 text-xs text-center font-bold"
+                      />
+                      <span className="text-[10px] text-gray-500">대</span>
+                    </div>
+                  </div>
+                </div>
+
+                {amfEditor.status !== 'inactive' && (
+                  <HokmaLicenseSection
+                    editor={amfEditor.licenseEditor}
+                    title="AMF 원격 라이선스 (만료일 · 유예기간)"
+                  />
+                )}
+              </div>
+            )}
 
             <div className="flex justify-end pt-2 border-t border-white/5">
               <button

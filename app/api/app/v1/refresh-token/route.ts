@@ -76,10 +76,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. 기기 상태 검증 (차단 기기 방어)
+    // 2. 기기 상태 검증 (차단 기기 방어 및 DB 기반 module_code 판정)
     const { data: device, error: devErr } = await supabaseAdmin
       .from('academy_devices')
-      .select('id, academy_id, status')
+      .select('id, academy_id, module_code, status')
       .eq('id', device_id)
       .maybeSingle();
 
@@ -90,15 +90,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. 오답노트 모듈 상태 조회 (정지/만료 상태여도 기기·세션이 유효하면 access_token을 갱신해
-    //    호크마노트가 license-check에서 서명된 suspended/expired 토큰을 수신할 수 있도록 허용.
-    //    단, 자동 연장(auto_extend_session)은 모듈/라이선스가 정상이고 만료 전일 때만 수행)
-    const { data: hokmaModule } = await supabaseAdmin
+    const deviceModuleCode: 'hokmanote' | 'amf' = device.module_code === 'amf' ? 'amf' : 'hokmanote';
+
+    // 3. 모듈 상태 조회 (DB device.module_code 기준)
+    //    정지/만료 상태여도 기기·세션이 유효하면 access_token을 갱신해 license-check 및
+    //    refresh 응답에서 최신 license_status를 수신할 수 있도록 허용.
+    //    실제 데이터 API 접근은 hostAuth / authHelper에서 403으로 차단됨.
+    const { data: targetModule } = await supabaseAdmin
       .from('academy_modules')
       .select('status, license_status, license_expires_at, grace_period_days, auto_extend_session')
       .eq('academy_id', device.academy_id)
-      .eq('module_code', 'hokmanote')
+      .eq('module_code', deviceModuleCode)
       .maybeSingle();
+
+    const resolvedLicense = resolveEffectiveLicenseState(
+      targetModule || { status: deviceModuleCode === 'amf' ? 'inactive' : 'active' },
+      now
+    );
 
     // 4. 학원 정보 조회
     const { data: academy } = await supabaseAdmin
@@ -107,12 +115,12 @@ export async function POST(req: NextRequest) {
       .eq('id', device.academy_id)
       .single();
 
-    // 5. last_used_at 갱신 및 조건부 세션 자동 연장 (auto_extend_session = true 이고 정상 라이선스일 때만 +30일)
+    // 5. last_used_at 갱신 및 조건부 세션 자동 연장 (hokmanote auto_extend_session = true 이고 정상 라이선스일 때만 +30일)
     const nowIso = new Date(now).toISOString();
     const sessionUpdate: { last_used_at: string; expires_at?: string } = {
       last_used_at: nowIso,
     };
-    if (shouldAutoExtendSession(hokmaModule, now)) {
+    if (deviceModuleCode === 'hokmanote' && shouldAutoExtendSession(targetModule, now)) {
       sessionUpdate.expires_at = new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString();
     }
 
@@ -140,6 +148,9 @@ export async function POST(req: NextRequest) {
       success: true,
       access_token: newAccessToken,
       expires_in: 3600,
+      app_type: deviceModuleCode,
+      license_status: resolvedLicense.status,
+      expires_at: resolvedLicense.expires_at,
     });
   } catch (err: any) {
     console.error('Refresh token exception:', err);

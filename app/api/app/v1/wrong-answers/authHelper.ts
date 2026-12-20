@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import { resolveEffectiveLicenseState } from '@/lib/server/hokmaLicenseService';
 
 export const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -70,10 +71,10 @@ export async function authenticateDeviceRequest(req: NextRequest) {
     };
   }
 
-  // 기기 활성 검증
+  // 기기 활성 검증 및 DB 기반 module_code 판정
   const { data: device, error: devErr } = await supabaseAdmin
     .from('academy_devices')
-    .select('id, status')
+    .select('id, status, module_code')
     .eq('id', device_id)
     .maybeSingle();
 
@@ -87,15 +88,37 @@ export async function authenticateDeviceRequest(req: NextRequest) {
     };
   }
 
-  // 모듈 활성 검증
+  const deviceModuleCode: 'hokmanote' | 'amf' = device.module_code === 'amf' ? 'amf' : 'hokmanote';
+
+  // 모듈 활성 검증 (DB device.module_code 기준)
   const { data: mod } = await supabaseAdmin
     .from('academy_modules')
-    .select('status, license_status')
+    .select('status, license_status, license_expires_at, grace_period_days')
     .eq('academy_id', amsAcademyId)
-    .eq('module_code', 'hokmanote')
+    .eq('module_code', deviceModuleCode)
     .maybeSingle();
 
-  if (mod && (['inactive', 'suspended'].includes(mod.status) || mod.license_status === 'suspended')) {
+  if (deviceModuleCode === 'amf') {
+    const resolved = resolveEffectiveLicenseState(mod || { status: 'inactive' });
+    if (!mod || ['inactive', 'suspended'].includes(mod.status) || resolved.status === 'suspended') {
+      return {
+        success: false as const,
+        response: NextResponse.json(
+          { success: false, error_code: 'MODULE_SUSPENDED', error: 'AMF 모듈 이용 권한이 정지되었거나 비활성 상태입니다.' },
+          { status: 403 }
+        ),
+      };
+    }
+    if (resolved.status === 'expired') {
+      return {
+        success: false as const,
+        response: NextResponse.json(
+          { success: false, error_code: 'LICENSE_EXPIRED', error: 'AMF 라이선스 이용 기간이 만료되었습니다.' },
+          { status: 403 }
+        ),
+      };
+    }
+  } else if (mod && (['inactive', 'suspended'].includes(mod.status) || mod.license_status === 'suspended')) {
     return {
       success: false as const,
       response: NextResponse.json(

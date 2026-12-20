@@ -202,6 +202,8 @@ export async function buildMasterModuleOverviews() {
     const isSuspended = ac.operation_settings?.is_suspended === true;
     const acModules = modulesByAcademy.get(ac.id) || {};
     const acDevices = devicesByAcademy.get(ac.id) || [];
+    const hokmaDevices = acDevices.filter((d) => d.module_code !== 'amf');
+    const amfDevices = acDevices.filter((d) => d.module_code === 'amf');
 
     let amsStatus: ModuleStatus = 'active';
     if (acModules.ams?.status) {
@@ -224,10 +226,17 @@ export async function buildMasterModuleOverviews() {
       now
     );
 
+    const amfStatus: ModuleStatus = (acModules.amf?.status as ModuleStatus) || 'inactive';
+    const amfMaxDevices = acModules.amf?.max_devices || 1;
+    const resolvedAmfLicense = resolveEffectiveLicenseState(
+      acModules.amf || { status: amfStatus },
+      now
+    );
+
     const amsLast = latestLogByAcademy.get(ac.id);
     const hokmaLast =
-      acDevices.length > 0
-        ? [...acDevices].sort((a, b) => new Date(b.last_seen_at).getTime() - new Date(a.last_seen_at).getTime())[0].last_seen_at
+      hokmaDevices.length > 0
+        ? [...hokmaDevices].sort((a, b) => new Date(b.last_seen_at).getTime() - new Date(a.last_seen_at).getTime())[0].last_seen_at
         : undefined;
 
     let latestSource: 'AMS' | 'HokmaNote' | 'none' = 'none';
@@ -264,10 +273,21 @@ export async function buildMasterModuleOverviews() {
         expires_at: resolvedLicense.expires_at,
         grace_period_days: resolvedLicense.grace_period_days,
       },
-      active_device_count: acDevices.filter((d) => d.status === 'active').length,
-      registered_devices: acDevices,
-      device_auth_summary: buildDeviceAuthSummary(hokmaStatus, isSuspended, acDevices),
-      is_legacy_installation: legacyActiveSlugs.has(ac.slug) && acDevices.length === 0,
+      active_device_count: hokmaDevices.filter((d) => d.status === 'active').length,
+      registered_devices: hokmaDevices,
+      device_auth_summary: buildDeviceAuthSummary(hokmaStatus, isSuspended, hokmaDevices),
+      is_legacy_installation: legacyActiveSlugs.has(ac.slug) && hokmaDevices.length === 0,
+      amf_status: amfStatus,
+      amf_max_devices: amfMaxDevices,
+      amf_license: {
+        status: resolvedAmfLicense.status,
+        stored_status: resolvedAmfLicense.storedStatus,
+        expires_at: resolvedAmfLicense.expires_at,
+        grace_period_days: resolvedAmfLicense.grace_period_days,
+      },
+      amf_active_device_count: amfDevices.filter((d) => d.status === 'active').length,
+      amf_registered_devices: amfDevices,
+      amf_device_auth_summary: buildDeviceAuthSummary(amfStatus, isSuspended, amfDevices),
       latest_activity: {
         source: latestSource,
         timestamp: latestTimestamp,

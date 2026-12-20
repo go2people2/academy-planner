@@ -68,11 +68,26 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { code, device_uuid, device_name, platform = 'macos', os_version, app_version } = body;
+    const { code, device_uuid, device_name, platform = 'macos', os_version, app_version, app_type } = body;
 
     if (!code || !device_uuid || !device_name) {
       return NextResponse.json(
         { success: false, error: '코드, 기기 고유 식별자(device_uuid), 기기 이름(device_name)은 필수입니다.' },
+        { status: 400 }
+      );
+    }
+
+    // app_type 사전 형식 검증 (미전달 시 기존 호크마노트 호환)
+    const requestedAppType: 'hokmanote' | 'amf' | null =
+      app_type === undefined || app_type === null || app_type === ''
+        ? null
+        : app_type === 'hokmanote' || app_type === 'amf'
+        ? app_type
+        : ('__invalid__' as any);
+
+    if ((requestedAppType as any) === '__invalid__') {
+      return NextResponse.json(
+        { success: false, error: '지원하지 않는 app_type입니다. (hokmanote 또는 amf)' },
         { status: 400 }
       );
     }
@@ -94,6 +109,35 @@ export async function POST(req: NextRequest) {
       );
     }
     const codeHash = crypto.createHash('sha256').update(cleanCode + pepper).digest('hex');
+
+    // 1-1. 코드 기반 module_code 사전 판정 및 app_type 일치 검증 (요청 payload의 app_type 단독 신뢰 금지)
+    const { data: codeMeta } = await supabaseAdmin
+      .from('activation_codes')
+      .select('id, module_code')
+      .eq('code_hash', codeHash)
+      .maybeSingle();
+
+    if (codeMeta) {
+      const expectedAppType = requestedAppType ?? 'hokmanote';
+      if (codeMeta.module_code !== expectedAppType) {
+        recordFailure(clientIp, ipRateLimits);
+        recordFailure(device_uuid, deviceRateLimits);
+        return NextResponse.json(
+          {
+            success: false,
+            error_code: 'APP_TYPE_MISMATCH',
+            error:
+              codeMeta.module_code === 'amf'
+                ? 'AMF 전용 설치 코드입니다. AMF 앱에서만 사용할 수 있습니다.'
+                : '호크마노트 전용 설치 코드입니다. 요청한 앱(app_type)과 일치하지 않습니다.',
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    const resolvedModuleCode: 'hokmanote' | 'amf' =
+      codeMeta?.module_code === 'amf' ? 'amf' : 'hokmanote';
 
     // 2. 새 세션용 Refresh Token 생성
     const rawRefreshToken = 'rt_' + crypto.randomBytes(32).toString('hex');
@@ -159,6 +203,15 @@ export async function POST(req: NextRequest) {
 
       if (!vMod || ['inactive', 'suspended'].includes(vMod.status) || vMod.license_status === 'suspended') {
         return NextResponse.json({ success: false, error: '해당 학원의 모듈 이용 권한이 활성화되지 않았습니다.' }, { status: 403 });
+      }
+
+      if (vCode.module_code === 'amf') {
+        const isAmfExpired =
+          vMod.license_status === 'expired' ||
+          (vMod.license_expires_at && new Date(vMod.license_expires_at).getTime() <= Date.now());
+        if (isAmfExpired) {
+          return NextResponse.json({ success: false, error: 'AMF 이용 기간이 만료되었습니다.' }, { status: 403 });
+        }
       }
 
       // 3) 기기 등록 (UPSERT)
@@ -231,21 +284,22 @@ export async function POST(req: NextRequest) {
         MODULE_NOT_AVAILABLE: '해당 학원의 모듈 이용 권한이 활성화되지 않았습니다.',
         DEVICE_LIMIT_EXCEEDED: '허용된 기기 대수를 초과했습니다. 관리자에게 문의하세요.',
       };
+      const statusCode = rpcResult.error_code === 'MODULE_NOT_AVAILABLE' ? 403 : 400;
       return NextResponse.json(
-        { success: false, error: errMap[rpcResult.error_code] || '설치 코드 인증에 실패했습니다.' },
-        { status: 400 }
+        { success: false, error_code: rpcResult.error_code, error: errMap[rpcResult.error_code] || '설치 코드 인증에 실패했습니다.' },
+        { status: statusCode }
       );
     }
 
     recordSuccess(clientIp, ipRateLimits);
     recordSuccess(device_uuid, deviceRateLimits);
 
-    // 5. 성공 응답 생성 (HokmaNote 표준 academy_config 규격 + Ed25519 서명 라이선스 토큰)
+    // 5. 성공 응답 생성 (표준 academy_config 규격 + Ed25519 서명 라이선스 토큰 + app_type/license 메타)
     const { data: modLicenseRow } = await supabaseAdmin
       .from('academy_modules')
       .select('status, license_status, license_expires_at, grace_period_days')
       .eq('academy_id', rpcResult.academy_id)
-      .eq('module_code', 'hokmanote')
+      .eq('module_code', resolvedModuleCode)
       .maybeSingle();
 
     const licenseInfo = buildSignedLicenseResponse({
@@ -266,11 +320,15 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      app_type: resolvedModuleCode,
+      license_status: licenseInfo.status,
+      expires_at: licenseInfo.expires_at,
       config: {
         academy_id: rpcResult.academy_id,
         academy_name: rpcResult.academy_name,
         slug: rpcResult.slug,
         device_id: rpcResult.device_id,
+        app_type: resolvedModuleCode,
         access_token: accessToken,
         refresh_token: rawRefreshToken, // ⚠️ 클라이언트에 1회 전달 (원문은 DB에 저장되지 않음)
         license: {

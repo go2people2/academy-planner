@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
+import { resolveEffectiveLicenseState } from './hokmaLicenseService';
 
 export interface HostAuthSuccess {
   ok: true;
@@ -82,10 +83,10 @@ export async function verifyHostRequest(
     };
   }
 
-  // 1. 기기 상태 검증 (차단 기기 방어)
+  // 1. 기기 상태 검증 (차단 기기 방어 및 DB 기반 module_code 판정)
   const { data: device, error: devErr } = await supabaseAdmin
     .from('academy_devices')
-    .select('id, status, academy_id')
+    .select('id, status, academy_id, module_code')
     .eq('id', device_id)
     .maybeSingle();
 
@@ -98,15 +99,35 @@ export async function verifyHostRequest(
     };
   }
 
-  // 2. 오답노트 모듈 이용 권한 검증 (ams는 inactive여도 허용)
+  const deviceModuleCode: 'hokmanote' | 'amf' = device.module_code === 'amf' ? 'amf' : 'hokmanote';
+
+  // 2. 모듈 이용 권한 검증 (DB device.module_code 기준; ams는 inactive여도 허용)
   const { data: mod } = await supabaseAdmin
     .from('academy_modules')
-    .select('status, license_status')
+    .select('status, license_status, license_expires_at, grace_period_days')
     .eq('academy_id', academy_id)
-    .eq('module_code', 'hokmanote')
+    .eq('module_code', deviceModuleCode)
     .maybeSingle();
 
-  if (mod && (['inactive', 'suspended'].includes(mod.status) || mod.license_status === 'suspended')) {
+  if (deviceModuleCode === 'amf') {
+    const resolved = resolveEffectiveLicenseState(mod || { status: 'inactive' });
+    if (!mod || ['inactive', 'suspended'].includes(mod.status) || resolved.status === 'suspended') {
+      return {
+        ok: false,
+        status: 403,
+        error: 'AMF 모듈 이용 권한이 정지되었거나 비활성 상태입니다.',
+        errorCode: 'MODULE_SUSPENDED',
+      };
+    }
+    if (resolved.status === 'expired') {
+      return {
+        ok: false,
+        status: 403,
+        error: 'AMF 라이선스 이용 기간이 만료되었습니다.',
+        errorCode: 'LICENSE_EXPIRED',
+      };
+    }
+  } else if (mod && (['inactive', 'suspended'].includes(mod.status) || mod.license_status === 'suspended')) {
     return {
       ok: false,
       status: 403,

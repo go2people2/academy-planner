@@ -124,6 +124,7 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                   <th className="py-3 px-4">학원명 / 슬러그</th>
                   <th className="py-3 px-3">AMS 플래너</th>
                   <th className="py-3 px-3">HokmaNote 조판기</th>
+                  <th className="py-3 px-3">AMF 영상 서버</th>
                   <th className="py-3 px-3">Mac 기기 상태</th>
                   <th className="py-3 px-3">기기 인증 만료일</th>
                   <th className="py-3 px-3">최근 활동</th>
@@ -149,9 +150,16 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                             className={`w-1.5 h-1.5 rounded-full ${
                               isTestAcademy
                                 ? 'bg-gray-600'
-                                : ac.ams_status === 'active'
+                                : ac.is_suspended ||
+                                  ac.ams_status === 'suspended' ||
+                                  ac.hokmanote_status === 'suspended' ||
+                                  ac.amf_status === 'suspended'
+                                ? 'bg-red-500'
+                                : ['active', 'trial'].includes(ac.ams_status) ||
+                                  ['active', 'trial', 'pending_setup', 'grace'].includes(ac.hokmanote_status) ||
+                                  ['active', 'trial', 'pending_setup', 'grace'].includes(ac.amf_status)
                                 ? 'bg-blue-500'
-                                : 'bg-red-500'
+                                : 'bg-gray-600'
                             }`}
                           />
                           <span className={isTestAcademy ? 'text-gray-500' : 'text-white font-bold'}>
@@ -236,22 +244,67 @@ export const ModuleOverviewTab: React.FC<ModuleOverviewTabProps> = ({
                         </div>
                       </td>
 
-                      {/* Mac 기기 등록 현황 */}
+                      {/* AMF 영상 서버 상태 및 라이선스 */}
                       <td className="py-3.5 px-3">
-                        {ac.active_device_count > 0 ? (
-                          <div className="flex items-center gap-1.5 text-xs text-white/90">
-                            <Laptop size={13} className="text-emerald-400" />
-                            <span>{ac.active_device_count}대 등록됨</span>
-                          </div>
-                        ) : ac.is_legacy_installation ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 text-[9px] font-bold">
-                            기존 설치본 사용 중
-                          </span>
-                        ) : ac.hokmanote_status === 'pending_setup' ? (
-                          <span className="text-[10px] text-amber-400 font-bold">코드 입력 대기</span>
-                        ) : (
-                          <span className="text-[10px] text-gray-600">-</span>
-                        )}
+                        <div className="space-y-1">
+                          {ac.amf_status === 'active' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-[10px] font-bold">
+                              <CheckCircle2 size={10} /> 사용 중
+                            </span>
+                          ) : ac.amf_status === 'pending_setup' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-bold">
+                              <Clock size={10} /> 설치 대기
+                            </span>
+                          ) : ac.amf_status === 'trial' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-purple-500/10 text-purple-400 border border-purple-500/20 text-[10px] font-bold">
+                              체험 중
+                            </span>
+                          ) : ac.amf_status === 'suspended' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-red-500/10 text-red-400 border border-red-500/20 text-[10px] font-bold">
+                              이용 정지
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-gray-500/10 text-gray-500 border border-white/5 text-[10px] font-bold">
+                              미사용
+                            </span>
+                          )}
+                          {ac.amf_status !== 'inactive' && ac.amf_license && (
+                            <div className="text-[10px] font-mono text-gray-400">
+                              {ac.amf_license.status === 'trial'
+                                ? `체험판 · ~${ac.amf_license.expires_at?.slice(0, 10) || '-'}`
+                                : ac.amf_license.status === 'active'
+                                ? `정식 · ${ac.amf_license.expires_at ? `~${ac.amf_license.expires_at.slice(0, 10)}` : '무기한'}`
+                                : ac.amf_license.status === 'expired'
+                                ? '라이선스 만료'
+                                : '라이선스 정지'}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Mac 기기 등록 현황 (HokmaNote / AMF 별도 표시) */}
+                      <td className="py-3.5 px-3">
+                        <div className="space-y-1">
+                          {ac.active_device_count > 0 ? (
+                            <div className="flex items-center gap-1.5 text-xs text-white/90">
+                              <Laptop size={13} className="text-emerald-400" />
+                              <span>{ac.active_device_count}대 등록됨</span>
+                            </div>
+                          ) : ac.is_legacy_installation ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 text-[9px] font-bold">
+                              기존 설치본 사용 중
+                            </span>
+                          ) : ac.hokmanote_status === 'pending_setup' ? (
+                            <span className="text-[10px] text-amber-400 font-bold">코드 입력 대기</span>
+                          ) : (
+                            <span className="text-[10px] text-gray-600">-</span>
+                          )}
+                          {ac.amf_status !== 'inactive' && (
+                            <div className="text-[10px] text-cyan-300/80 font-mono">
+                              AMF: {ac.amf_active_device_count}/{ac.amf_max_devices}대
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* 기기 인증 만료일 (KST) */}

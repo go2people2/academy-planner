@@ -5,6 +5,14 @@ import { supabase } from '@/lib/supabase';
 import { AcademyModuleOverview, ModuleStatus, ActivationCode, LicenseStatus } from '@/types/modules';
 import type { HokmaLicenseEditorState } from '../components/HokmaLicenseSection';
 
+export interface AmfModuleEditorState {
+  status: ModuleStatus;
+  maxDevices: number;
+  onStatusChange: (status: ModuleStatus) => void;
+  onMaxDevicesChange: (count: number) => void;
+  licenseEditor: HokmaLicenseEditorState;
+}
+
 export function useMasterModules(isAuthorized: boolean) {
   const [moduleOverviews, setModuleOverviews] = useState<AcademyModuleOverview[]>([]);
   const [isLoadingModules, setIsLoadingModules] = useState(false);
@@ -26,10 +34,15 @@ export function useMasterModules(isAuthorized: boolean) {
   const [editLicenseExpiresAt, setEditLicenseExpiresAt] = useState<string | null>(null);
   const [editGracePeriodDays, setEditGracePeriodDays] = useState(7);
   const [editAutoExtendSession, setEditAutoExtendSession] = useState(false);
+  const [editAmfStatus, setEditAmfStatus] = useState<ModuleStatus>('inactive');
+  const [editAmfMaxDevices, setEditAmfMaxDevices] = useState(1);
+  const [editAmfLicenseStatus, setEditAmfLicenseStatus] = useState<LicenseStatus>('active');
+  const [editAmfLicenseExpiresAt, setEditAmfLicenseExpiresAt] = useState<string | null>(null);
+  const [editAmfGracePeriodDays, setEditAmfGracePeriodDays] = useState(7);
   const [isSavingStatus, setIsSavingStatus] = useState(false);
 
   // 설치 코드 발급 상태
-  const [issuedCodeInfo, setIssuedCodeInfo] = useState<{ code: string; expires_at: string; prefix: string } | null>(null);
+  const [issuedCodeInfo, setIssuedCodeInfo] = useState<{ code: string; expires_at: string; prefix: string; module_code?: 'hokmanote' | 'amf' } | null>(null);
   const [isIssuingCode, setIsIssuingCode] = useState(false);
   const [activationCodes, setActivationCodes] = useState<ActivationCode[]>([]);
   const [isLoadingCodes, setIsLoadingCodes] = useState(false);
@@ -111,6 +124,11 @@ export function useMasterModules(isAuthorized: boolean) {
     setEditLicenseExpiresAt(academy.hokmanote_license?.expires_at ?? null);
     setEditGracePeriodDays(academy.hokmanote_license?.grace_period_days ?? 7);
     setEditAutoExtendSession(Boolean(academy.hokmanote_auto_extend_session));
+    setEditAmfStatus(academy.amf_status || 'inactive');
+    setEditAmfMaxDevices(academy.amf_max_devices || 1);
+    setEditAmfLicenseStatus(academy.amf_license?.stored_status || 'active');
+    setEditAmfLicenseExpiresAt(academy.amf_license?.expires_at ?? null);
+    setEditAmfGracePeriodDays(academy.amf_license?.grace_period_days ?? 7);
     setIssuedCodeInfo(null);
     setIsModalOpen(true);
     fetchActivationCodes(academy.id);
@@ -144,7 +162,27 @@ export function useMasterModules(isAuthorized: boolean) {
     }
   }, [editHokmaStatus]);
 
-  // 4. 모듈 상태 저장 (AMS & HokmaNote)
+  const handleAmfStatusSelect = useCallback((nextStatus: ModuleStatus) => {
+    setEditAmfStatus(nextStatus);
+    if (nextStatus === 'suspended') {
+      setEditAmfLicenseStatus('suspended');
+    } else if (nextStatus === 'trial') {
+      setEditAmfLicenseStatus('trial');
+    } else if (nextStatus === 'active' && editAmfLicenseStatus === 'suspended') {
+      setEditAmfLicenseStatus('active');
+    }
+  }, [editAmfLicenseStatus]);
+
+  const handleAmfLicenseStatusSelect = useCallback((nextLicStatus: LicenseStatus) => {
+    setEditAmfLicenseStatus(nextLicStatus);
+    if (nextLicStatus === 'suspended') {
+      setEditAmfStatus('suspended');
+    } else if (editAmfStatus === 'suspended') {
+      setEditAmfStatus('active');
+    }
+  }, [editAmfStatus]);
+
+  // 4. 모듈 상태 저장 (AMS & HokmaNote & AMF)
   const handleSaveModuleStatus = useCallback(async () => {
     if (!selectedAcademy) return;
     if (editLicenseStatus === 'trial' && !editLicenseExpiresAt) {
@@ -153,6 +191,14 @@ export function useMasterModules(isAuthorized: boolean) {
     }
     if (editLicenseStatus === 'expired' && !editLicenseExpiresAt) {
       alert('만료(expired) 상태에서는 만료일(expires_at)을 지정해 주세요.');
+      return;
+    }
+    if (editAmfStatus !== 'inactive' && editAmfLicenseStatus === 'trial' && !editAmfLicenseExpiresAt) {
+      alert('AMF 체험판(trial) 상태에서는 만료일을 반드시 지정해야 합니다.');
+      return;
+    }
+    if (editAmfStatus !== 'inactive' && editAmfLicenseStatus === 'expired' && !editAmfLicenseExpiresAt) {
+      alert('AMF 만료(expired) 상태에서는 만료일을 지정해 주세요.');
       return;
     }
 
@@ -198,6 +244,26 @@ export function useMasterModules(isAuthorized: boolean) {
       const dataHokma = await resHokma.json();
       if (!dataHokma.success) throw new Error(dataHokma.error);
 
+      // 3) AMF 상태 및 라이선스 저장
+      const resAmf = await fetch('/api/master/modules', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          academy_id: selectedAcademy.id,
+          module_code: 'amf',
+          status: editAmfStatus,
+          max_devices: editAmfMaxDevices,
+          license_status: editAmfLicenseStatus,
+          license_expires_at: editAmfLicenseExpiresAt,
+          grace_period_days: editAmfGracePeriodDays,
+        }),
+      });
+      const dataAmf = await resAmf.json();
+      if (!dataAmf.success) throw new Error(dataAmf.error);
+
       alert('모듈 사용 권한 및 라이선스가 저장되었습니다.');
       await fetchModuleOverviews();
       closeModuleModal();
@@ -215,12 +281,21 @@ export function useMasterModules(isAuthorized: boolean) {
     editLicenseExpiresAt,
     editGracePeriodDays,
     editAutoExtendSession,
+    editAmfStatus,
+    editAmfMaxDevices,
+    editAmfLicenseStatus,
+    editAmfLicenseExpiresAt,
+    editAmfGracePeriodDays,
     fetchModuleOverviews,
     closeModuleModal,
   ]);
 
-  // 5. HokmaNote 설치 코드 발급 (forceReissue 및 expectedActiveCodeId 옵션 지원)
-  const handleIssueActivationCode = useCallback(async (forceReissue = false, expectedActiveCodeId?: string) => {
+  // 5. 설치 코드 발급 (HokmaNote / AMF 공통, forceReissue 및 expectedActiveCodeId 옵션 지원)
+  const handleIssueActivationCode = useCallback(async (
+    forceReissue = false,
+    expectedActiveCodeId?: string,
+    moduleCode: 'hokmanote' | 'amf' = 'hokmanote'
+  ) => {
     if (!selectedAcademy) return;
     setIsIssuingCode(true);
     try {
@@ -235,7 +310,7 @@ export function useMasterModules(isAuthorized: boolean) {
         },
         body: JSON.stringify({
           academy_id: selectedAcademy.id,
-          module_code: 'hokmanote',
+          module_code: moduleCode,
           force_reissue: forceReissue,
           expected_active_code_id: expectedActiveCodeId || null,
         }),
@@ -249,7 +324,7 @@ export function useMasterModules(isAuthorized: boolean) {
           );
           if (doReissue) {
             // 원자적 재발급: 확인했던 기존 코드 ID를 expected_active_code_id로 전달
-            await handleIssueActivationCode(true, existingId);
+            await handleIssueActivationCode(true, existingId, moduleCode);
             return;
           }
           return;
@@ -266,6 +341,7 @@ export function useMasterModules(isAuthorized: boolean) {
         code: data.code,
         expires_at: data.expires_at,
         prefix: data.prefix,
+        module_code: moduleCode,
       });
 
       // 발급 후 코드 목록 새로고침
@@ -499,6 +575,31 @@ export function useMasterModules(isAuthorized: boolean) {
     handleLicenseStatusSelect,
   ]);
 
+  const amfEditor: AmfModuleEditorState = useMemo(() => ({
+    status: editAmfStatus,
+    maxDevices: editAmfMaxDevices,
+    onStatusChange: handleAmfStatusSelect,
+    onMaxDevicesChange: setEditAmfMaxDevices,
+    licenseEditor: {
+      status: editAmfLicenseStatus,
+      effectiveStatus: selectedAcademy?.amf_license?.status || editAmfLicenseStatus,
+      expiresAt: editAmfLicenseExpiresAt,
+      gracePeriodDays: editAmfGracePeriodDays,
+      onStatusChange: handleAmfLicenseStatusSelect,
+      onExpiresAtChange: setEditAmfLicenseExpiresAt,
+      onGracePeriodDaysChange: setEditAmfGracePeriodDays,
+    },
+  }), [
+    editAmfStatus,
+    editAmfMaxDevices,
+    editAmfLicenseStatus,
+    selectedAcademy,
+    editAmfLicenseExpiresAt,
+    editAmfGracePeriodDays,
+    handleAmfStatusSelect,
+    handleAmfLicenseStatusSelect,
+  ]);
+
   return {
     moduleOverviews: filteredOverviews,
     isLoadingModules,
@@ -519,6 +620,7 @@ export function useMasterModules(isAuthorized: boolean) {
     editHokmaMaxDevices,
     setEditHokmaMaxDevices,
     hokmaLicenseEditor,
+    amfEditor,
     isSavingStatus,
     handleSaveModuleStatus,
     issuedCodeInfo,
