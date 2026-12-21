@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     // 3. 해당 학원에 소속된 학생인지 검증 (학원 격리 및 타 학원 침범 차단)
     const { data: student, error: studentErr } = await supabaseAdmin
       .from('ams_students')
-      .select('id')
+      .select('id, name, teacher_id, grade')
       .eq('id', studentId)
       .eq('academy_id', academyId)
       .maybeSingle();
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     // 4. 모바일 앱 규격에 맞춰 bcrypt($2a$06$) 해싱
     const hashedPin = bcrypt.hashSync(pinStr, 6);
 
-    // 5. student_users 테이블의 pin_code_hash 업데이트 및 실패 카운트 초기화
+    // 5-1. student_users 테이블에서 id + academy_id로 1차 업데이트 시도
     const { data: updated, error: updateErr } = await supabaseAdmin
       .from('student_users')
       .update({
@@ -80,11 +80,68 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 5-2. 1차 업데이트 대상이 없는 경우: 같은 학원 내 name 단일 매칭 확인 후 업데이트 또는 자동 생성
     if (!updated || updated.length === 0) {
-      return NextResponse.json(
-        { success: false, error: '학생 로그인 계정(student_users)을 찾을 수 없습니다.' },
-        { status: 404 }
-      );
+      const { data: matchedByName, error: nameErr } = await supabaseAdmin
+        .from('student_users')
+        .select('id')
+        .eq('academy_id', academyId)
+        .eq('name', student.name);
+
+      if (nameErr) {
+        console.error('Failed to lookup student_users by name:', nameErr);
+        return NextResponse.json(
+          { success: false, error: '학생 로그인 계정 조회 중 오류가 발생했습니다.' },
+          { status: 500 }
+        );
+      }
+
+      if (matchedByName && matchedByName.length > 1) {
+        return NextResponse.json(
+          { success: false, error: '동명이인 학생 계정이 여러 개 존재하여 자동으로 PIN을 초기화할 수 없습니다.' },
+          { status: 409 }
+        );
+      }
+
+      if (matchedByName && matchedByName.length === 1) {
+        const { error: fallbackUpdateErr } = await supabaseAdmin
+          .from('student_users')
+          .update({
+            pin_code_hash: hashedPin,
+            failed_login_attempts: 0,
+          })
+          .eq('id', matchedByName[0].id)
+          .eq('academy_id', academyId);
+
+        if (fallbackUpdateErr) {
+          console.error('Failed to update matched student_users by name:', fallbackUpdateErr);
+          return NextResponse.json(
+            { success: false, error: 'PIN 초기화 중 데이터베이스 오류가 발생했습니다.' },
+            { status: 500 }
+          );
+        }
+      } else {
+        // student_users 계정이 아직 없는 신규 학생 -> ams_students 정보로 자동 생성
+        const { error: insertErr } = await supabaseAdmin
+          .from('student_users')
+          .insert({
+            id: student.id,
+            academy_id: academyId,
+            name: student.name,
+            teacher_id: student.teacher_id || null,
+            grade: student.grade || null,
+            pin_code_hash: hashedPin,
+            failed_login_attempts: 0,
+          });
+
+        if (insertErr) {
+          console.error('Failed to auto-create student_users for reset-pin:', insertErr);
+          return NextResponse.json(
+            { success: false, error: '학생 로그인 계정 생성 중 오류가 발생했습니다.' },
+            { status: 500 }
+          );
+        }
+      }
     }
 
     return NextResponse.json({
