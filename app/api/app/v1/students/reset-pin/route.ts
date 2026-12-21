@@ -121,6 +121,19 @@ export async function POST(req: NextRequest) {
           );
         }
       } else {
+        // student_users.teacher_id는 구 teachers(id)를 참조하므로, 존재하지 않으면 null로 안전 처리
+        let validLegacyTeacherId: string | null = null;
+        if (student.teacher_id) {
+          const { data: legacyTeacher } = await supabaseAdmin
+            .from('teachers')
+            .select('id')
+            .eq('id', student.teacher_id)
+            .maybeSingle();
+          if (legacyTeacher?.id) {
+            validLegacyTeacherId = legacyTeacher.id;
+          }
+        }
+
         // student_users 계정이 아직 없는 신규 학생 -> ams_students 정보로 자동 생성
         const { error: insertErr } = await supabaseAdmin
           .from('student_users')
@@ -128,14 +141,14 @@ export async function POST(req: NextRequest) {
             id: student.id,
             academy_id: academyId,
             name: student.name,
-            teacher_id: student.teacher_id || null,
+            teacher_id: validLegacyTeacherId,
             grade: student.grade || null,
             pin_code_hash: hashedPin,
             failed_login_attempts: 0,
           });
 
         if (insertErr) {
-          console.error('Failed to auto-create student_users for reset-pin:', insertErr);
+          console.error('Failed to auto-create student_users for reset-pin:', insertErr.code, insertErr.message);
           return NextResponse.json(
             { success: false, error: '학생 로그인 계정 생성 중 오류가 발생했습니다.' },
             { status: 500 }
