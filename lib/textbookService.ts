@@ -26,6 +26,38 @@ export interface UnitResponseItem {
   end_page: string;
 }
 
+const PAGINATION_PAGE_SIZE = 1000;
+const PAGINATION_MAX_PAGES = 50;
+
+/**
+ * 💡 Supabase 1,000행 기본 조회 제한을 안전하게 넘기기 위한 페이지네이션 헬퍼
+ * - 중간 페이지 오류 시 부분 결과를 반환하지 않고 즉시 예외를 던져 호출부 오류 처리 경로로 넘깁니다.
+ * - 상한(50페이지)에 도달하면 console.error로 경고 로그를 남깁니다.
+ */
+async function fetchAllPages<T>(
+  label: string,
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
+): Promise<T[]> {
+  const allRows: T[] = [];
+  for (let page = 0; page < PAGINATION_MAX_PAGES; page++) {
+    const from = page * PAGINATION_PAGE_SIZE;
+    const to = from + PAGINATION_PAGE_SIZE - 1;
+    const { data, error } = await fetchPage(from, to);
+    if (error) {
+      throw error;
+    }
+    const batch = data || [];
+    allRows.push(...batch);
+    if (batch.length < PAGINATION_PAGE_SIZE) {
+      return allRows;
+    }
+  }
+  console.error(
+    `❌ [textbookService] ${label} 페이지네이션 상한(${PAGINATION_MAX_PAGES}페이지 / ${PAGINATION_MAX_PAGES * PAGINATION_PAGE_SIZE}행) 도달`
+  );
+  return allRows;
+}
+
 /**
  * 💡 해당 학원이 접근 가능한 유효 bookcode 목록을 가져옵니다.
  */
@@ -109,34 +141,50 @@ export async function getVisibleTextbookMasterList(academyId: string): Promise<T
 
     const settingsMap = await getAcademyBookSettings(academyId);
 
+    const accessibleCodeList = Array.from(accessibleCodes);
+
     // 전체 활성 교재 상세 조회
     const { data: books, error } = await supabaseAdmin
       .from('ams_textbooks')
       .select('bookcode, title, grade, status, e_period')
       .eq('status', '활성')
-      .in('bookcode', Array.from(accessibleCodes))
+      .in('bookcode', accessibleCodeList)
       .order('bookcode', { ascending: true });
 
     if (error) throw error;
 
-    // 각 교재별 등록된 단원 수 조회
-    const { data: unitRows } = await supabaseAdmin
-      .from('ams_textbook_units')
-      .select('bookcode')
-      .in('bookcode', Array.from(accessibleCodes));
+    // 각 교재별 등록된 단원 수 조회 (1,000행 단위 페이지네이션)
+    const unitRows = await fetchAllPages<{ bookcode: string }>(
+      'getVisibleTextbooks:ams_textbook_units',
+      (from, to) =>
+        supabaseAdmin
+          .from('ams_textbook_units')
+          .select('bookcode')
+          .in('bookcode', accessibleCodeList)
+          .order('bookcode', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+    );
 
     const unitCountMap: Record<string, number> = {};
-    for (const u of unitRows || []) {
+    for (const u of unitRows) {
       unitCountMap[u.bookcode] = (unitCountMap[u.bookcode] || 0) + 1;
     }
 
-    // 오답노트(호크마노트 problem_catalog_v3) 구축 여부 조회
-    const { data: catalogRows } = await supabaseAdmin
-      .from('problem_catalog_v3')
-      .select('bookcode')
-      .in('bookcode', Array.from(accessibleCodes));
+    // 오답노트(호크마노트 problem_catalog_v3) 구축 여부 조회 (1,000행 단위 페이지네이션)
+    const catalogRows = await fetchAllPages<{ bookcode: string }>(
+      'getVisibleTextbooks:problem_catalog_v3',
+      (from, to) =>
+        supabaseAdmin
+          .from('problem_catalog_v3')
+          .select('bookcode')
+          .in('bookcode', accessibleCodeList)
+          .order('bookcode', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+    );
 
-    const catalogSet = new Set((catalogRows || []).map(r => r.bookcode));
+    const catalogSet = new Set(catalogRows.map(r => r.bookcode));
 
     const result: TextbookMaster[] = [];
     for (const b of books || []) {
@@ -209,17 +257,25 @@ export async function getVisibleAllTextbookUnits(academyId: string): Promise<Uni
     const accessibleCodes = await getAccessibleBookcodes(academyId);
     if (accessibleCodes.size === 0) return [];
 
-    const { data: units, error } = await supabaseAdmin
-      .from('ams_textbook_units')
-      .select('bookcode, unit_name, start_page, end_page')
-      .in('bookcode', Array.from(accessibleCodes))
-      .order('bookcode', { ascending: true })
-      .order('unit_order', { ascending: true })
-      .range(0, 1999);
+    const accessibleCodeList = Array.from(accessibleCodes);
 
-    if (error) throw error;
+    const units = await fetchAllPages<{
+      bookcode: string;
+      unit_name: string;
+      start_page: number;
+      end_page: number;
+    }>('getVisibleAllTextbookUnits:ams_textbook_units', (from, to) =>
+      supabaseAdmin
+        .from('ams_textbook_units')
+        .select('bookcode, unit_name, start_page, end_page')
+        .in('bookcode', accessibleCodeList)
+        .order('bookcode', { ascending: true })
+        .order('unit_order', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
 
-    return (units || []).map(u => ({
+    return units.map(u => ({
       bookcode: u.bookcode,
       unit: u.unit_name,
       start_page: String(u.start_page),
