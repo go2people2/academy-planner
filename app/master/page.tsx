@@ -245,7 +245,7 @@ export default function MasterDashboard() {
               <LayoutGrid size={18} className="text-white" />
             </div>
             <div>
-              <h1 className="text-[14px] font-black uppercase tracking-[0.2em] leading-none text-white/90">Hokma Planner</h1>
+              <h1 className="text-[14px] font-black uppercase tracking-[0.2em] leading-none text-white/90">Academy Management Planner</h1>
               <span className="text-[9px] text-blue-400 font-bold uppercase tracking-wider mt-1 block">Master Admin Portal</span>
             </div>
           </div>

@@ -1,6 +1,6 @@
 # Academy Planner (AMS) 로드맵 및 진행 현황
 
-> 최종 업데이트: 2026-12-21
+> 최종 업데이트: 2026-12-22
 
 ---
 
@@ -46,7 +46,7 @@
 ---
 
 ### [3단계] `refresh-token`, `license-check` 응답 필드 + 데이터 API의 `module_code` 기준 403
-- **진행 상태:** ✅ **코드 구현 및 타입체크 완료 (커밋·운영 배포 대기)**
+- **진행 상태:** ✅ **코드 구현 및 Production 배포 완료 (`a0cf809`)**
 - **계획 내용:**
   - `app/api/app/v1/refresh-token/route.ts`: DB `academy_devices.module_code` 기준으로 `academy_modules` 조회, 응답에 `app_type`, `license_status`, `expires_at` 추가
   - `app/api/app/v1/license-check/route.ts`: DB `academy_devices.module_code` 기준으로 조회, 응답에 `app_type` 추가
@@ -58,6 +58,17 @@
 
 ## 2. 추후 예정 (Backlog)
 
+- [ ] **학원별 독립 원장·교사 로그인 ID 체계 전환 (`{아이디}@{slug}-academy.com`)** *(주말 작업 예정)*
+  - 목적: 학원이 달라도 `admin`, `kim` 등 동일한 `login_id`를 충돌 없이 사용 가능하게 분리 (학원 `slug`는 변경하지 않는 운영 정책 전제)
+  - 실사용 학원 `hokma`는 `{아이디}@hokma-academy.com`으로 기존 이메일과 동일해 무중단 유지 가능
+  - DB 마이그레이션: `ams_teachers_unique_lower_login_id_idx` (전역 유니크) → `(academy_id, LOWER(TRIM(login_id)))` 학원 내 유니크 인덱스로 교체
+  - 수정 대상 (6개 파일):
+    - `lib/server/teacherLoginLookup.ts` (`academyId` 기준 중복 검사)
+    - `app/api/master/create-academy/route.ts` (`${cleanUsername}@${cleanSlug}-academy.com`)
+    - `app/api/app/v1/teachers/init-admin/route.ts` (`${cleanUsername}@${slug}-academy.com`)
+    - `app/api/app/v1/teachers/route.ts` (학원 내 중복 검사)
+    - `components/auth/LoginForm.tsx` (`${username}@${academy.slug}-academy.com`, 필요 시 구 `@hokma-academy.com` 1회 fallback)
+    - *(마스터 포털 `useMasterDashboard.ts`는 `@hokma-academy.com` 유지)*
 - [ ] **AMS ↔ AMF 배정 교재 Keep/완료 상태 연동**
   - 대상 API: `GET /api/app/v1/students/assigned-books`
   - 기존 `assignments` 응답은 유지하고 `assignments_detail` (`status`: `active` / `kept` / `completed`) 추가
@@ -69,7 +80,8 @@
 
 ## 3. 최근 완료 내역 (참고)
 
-- [x] **HokmaNote 기기 세션 자동 연장 / 수동 연장 선택 옵션** (2026-12-16)
-  - DB 마이그레이션 완료 (`sql/20261216_add_auto_extend_session.sql`, 기본값 `false` = 수동 연장)
-  - 정상/체험 & 미만료 라이선스일 때만 `refresh-token` 시 `+30일` 자동 연장
-  - 마스터 페이지 저장 및 목록 배지 반영, Production 배포 완료 (`085ddf7`)
+- [x] **학생 모바일 PIN 초기화(`reset-pin`) 계정 미존재 자동 생성 및 FK 충돌 방지** (2026-12-21, `7e1a814` · `a454ae3`)
+- [x] **`POST /api/app/v1/catalog/sync` 분할 전송(`mode: "upsert" | "prune"`) 지원** (2026-12-21, `57feddf`)
+- [x] **AMF 전용 기기 인증·라이선스 분리 1·2·3단계 DB 반영 및 Production 배포** (2026-12-21, `a0cf809`)
+- [x] **오답노트 전용(AMS 미사용) 학원의 AMS 로그인·대시보드·마스터 접속 차단** (2026-12-20, `2214ecd`)
+- [x] **HokmaNote 기기 세션 자동 연장 / 수동 연장 선택 옵션** (2026-12-16, `085ddf7`)

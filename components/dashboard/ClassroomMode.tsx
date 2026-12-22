@@ -13,6 +13,7 @@ import { getTodayStr, getDayOfWeek } from '@/lib/utils';
 import { ATTENDANCE_STATUS } from '@/lib/sessionFieldMap';
 import { scheduleValueToMinutes, scheduleValueToTimeInput, timeInputToScheduleValue } from '@/lib/scheduleTime';
 import { useClassroomTimers } from './useClassroomTimers';
+import { getLiveCardAttendanceReason } from './utils/classroomReasonHelper';
 
 export interface ClassroomModeProps {
   students: Student[];
@@ -988,6 +989,30 @@ export default function ClassroomMode({ students, onSave, onClose, selectedDate,
                                   })()}
                                 </div>
                               ); 
+                            })()}
+                            {(() => {
+                              const reasonInfo = getLiveCardAttendanceReason(status, s.todaySession);
+                              if (!reasonInfo) return null;
+                              const reasonStyle =
+                                reasonInfo.kind === 'absent'
+                                  ? isLight
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                  : reasonInfo.kind === 'late'
+                                  ? isLight
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                  : isLight
+                                  ? 'bg-orange-50 text-orange-800 border-orange-200'
+                                  : 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+                              return (
+                                <p
+                                  title={`${reasonInfo.label} 사유: ${reasonInfo.reason}`}
+                                  className={`max-w-[132px] truncate text-[9.5px] font-bold px-1.5 py-0.5 rounded border ${reasonStyle}`}
+                                >
+                                  {reasonInfo.reason}
+                                </p>
+                              );
                             })()}
                           </div></div>
                           {(() => {

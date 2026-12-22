@@ -1285,12 +1285,15 @@ export const TodaySheetCell = React.memo(function TodaySheetCell({
                 )}
               </div>
 
-              {/* 💡 [출결 사유 관리] '결석'(팝오버/보강연동) 및 '조퇴'(사유 입력)만 버튼 노출 (지각은 출결 상태만 기록) */}
-              {(statusText.startsWith(ATTENDANCE_STATUS.ABSENT) || statusText.startsWith(ATTENDANCE_STATUS.EARLY_LEAVE)) && (
+              {/* 💡 [출결 사유 관리] '결석'(팝오버/보강연동), '조퇴'(사유 입력), '지각'(사유 입력) 버튼 노출 */}
+              {(statusText.startsWith(ATTENDANCE_STATUS.ABSENT) ||
+                statusText.startsWith(ATTENDANCE_STATUS.EARLY_LEAVE) ||
+                statusText.startsWith(ATTENDANCE_STATUS.LATE)) && (
                 (() => {
                   const isAbsent = statusText.startsWith(ATTENDANCE_STATUS.ABSENT);
                   const isEarlyLeave = statusText.startsWith(ATTENDANCE_STATUS.EARLY_LEAVE);
-                  const labelType = isAbsent ? '결석' : '조퇴';
+                  const isLate = statusText.startsWith(ATTENDANCE_STATUS.LATE);
+                  const labelType = isAbsent ? '결석' : isEarlyLeave ? '조퇴' : '지각';
 
                   const currentProgress = (formData.completed_classwork_text || student.todaySession?.completed_classwork_text || '').trim();
                   const earlyLeaveLinePattern = /^조퇴\s*(?:\([^)]*\))?\s*$/;
@@ -1492,6 +1495,8 @@ export const TodaySheetCell = React.memo(function TodaySheetCell({
                         className={`p-1 rounded transition-all flex items-center justify-center shrink-0 shadow-sm border ${
                           isAbsent
                             ? 'bg-red-500/10 hover:bg-red-500/20 text-red-400 border-red-500/20'
+                            : isLate
+                            ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/20'
                             : 'bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 border-orange-500/20'
                         }`}
                         title={
